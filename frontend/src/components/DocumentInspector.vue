@@ -25,6 +25,7 @@ const candidates=shallowRef<Candidate[]>([]),candidateError=shallowRef(''),candi
 const extracted=computed(()=>props.document.extractionStatus??'NOT_RUN')
 const concepts=computed(()=>candidates.value.filter(item=>item.kind==='CONCEPT'))
 const relations=computed(()=>candidates.value.filter(item=>item.kind==='RELATION'))
+const coreCount=computed(()=>concepts.value.filter(item=>item.importance>=0.75).length)
 const waiting=computed(()=>['QUEUED','RUNNING'].includes(extracted.value))
 async function loadCandidates(){
  candidateError.value=''
@@ -88,9 +89,9 @@ async function approveAll(){
     <p v-else-if="!candidates.length" class="muted small">没有待确认的候选。可重新抽取或调整提示词后重试。</p>
     <template v-else>
      <div class="candidate-actions"><el-checkbox v-model="publish">确认后直接入库</el-checkbox><el-button type="primary" size="small" :loading="candidateBusy" @click="approveAll">全部确认</el-button></div>
-     <div v-if="concepts.length" class="candidate-group"><h4>知识点 <span>{{ concepts.length }}</span></h4>
+     <div v-if="concepts.length" class="candidate-group"><h4>知识点 <span>{{ concepts.length }}</span><span v-if="coreCount" class="candidate-core-count">核心 {{ coreCount }}</span></h4>
       <article v-for="item in concepts" :key="item.id" class="candidate-entry">
-       <div class="candidate-head"><strong>{{ item.name }}</strong><span class="candidate-flag" :class="{known:item.matched}">{{ item.matched ? '已有节点' : '新建' }}</span></div>
+       <div class="candidate-head"><strong>{{ item.name }}</strong><span class="candidate-score" :class="{core:item.importance>=0.75}">{{ item.importance>=0.75 ? '核心' : item.importance.toFixed(2) }}</span><span class="candidate-flag" :class="{known:item.matched}">{{ item.matched ? '已有节点' : '新建' }}</span></div>
        <p class="candidate-summary">{{ item.payload.summary }}</p>
        <blockquote class="candidate-quote"><small>{{ item.evidence[0]?.locator }}</small>{{ item.evidence[0]?.quote }}</blockquote>
        <div class="candidate-row-actions"><button class="text-button" :disabled="candidateBusy" @click="approve(item)">确认</button><button class="text-button muted" :disabled="candidateBusy" @click="reject(item)">驳回</button></div>

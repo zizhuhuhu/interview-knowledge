@@ -4,6 +4,7 @@ import pytest
 
 from app.extraction import (
     ExtractedKnowledge,
+    extract_all,
     merge,
     normalise,
     plan_chunks,
@@ -162,6 +163,101 @@ def test_existing_nodes_are_matched_and_allowed_as_endpoints():
     assert len(relations) == 1
 
 
+def test_importance_is_clamped_and_defaults_to_zero():
+    raw = {
+        "concepts": [
+            {
+                "name": "HashMap",
+                "summary": "映射实现",
+                "quote": "HashMap 基于哈希表实现",
+                "segment": 1,
+                "importance": 0.82,
+            },
+            {
+                "name": "ConcurrentHashMap",
+                "summary": "并发映射",
+                "quote": "ConcurrentHashMap 通过分段锁提升并发性能",
+                "segment": 2,
+                "importance": "1.5",
+            },
+            {
+                "name": "null 键",
+                "summary": "允许为空",
+                "quote": "允许一个 null 键",
+                "segment": 1,
+                "importance": "很高的",
+            },
+        ]
+    }
+    concepts, _ = normalise(raw, SEGMENTS, {}, 10)
+    scores = {item["name"]: item["importance"] for item in concepts}
+    assert scores["HashMap"] == 0.82
+    assert scores["ConcurrentHashMap"] == 1.0
+    assert scores["null 键"] == 0.0
+
+
+def test_relation_can_join_concepts_from_different_chunks():
+    segments = [
+        {"index": 1, "locator": "第 1 段", "text": "InnoDB 支持事务和行级锁。"},
+        {"index": 2, "locator": "第 2 段", "text": "MVCC 通过 ReadView 实现一致性读。"},
+        {"index": 3, "locator": "第 3 段", "text": "InnoDB 使用 MVCC 提升并发读性能。"},
+    ]
+    replies = [
+        {
+            "concepts": [
+                {
+                    "name": "InnoDB",
+                    "summary": "存储引擎",
+                    "quote": "InnoDB 支持事务和行级锁",
+                    "segment": 1,
+                    "importance": 0.9,
+                }
+            ],
+            "relations": [],
+        },
+        {
+            "concepts": [
+                {
+                    "name": "MVCC",
+                    "summary": "多版本并发控制",
+                    "quote": "MVCC 通过 ReadView 实现一致性读",
+                    "segment": 2,
+                    "importance": 0.8,
+                }
+            ],
+            "relations": [],
+        },
+        {
+            "concepts": [],
+            "relations": [
+                {
+                    "from": "InnoDB",
+                    "to": "MVCC",
+                    "type": "USES",
+                    "explanation": "InnoDB 使用 MVCC",
+                    "quote": "InnoDB 使用 MVCC 提升并发读性能",
+                    "segment": 3,
+                }
+            ],
+        },
+    ]
+    result = extract_all(
+        ScriptedModel(replies),
+        "mysql",
+        "MySQL",
+        segments,
+        None,
+        max_segments=1,
+        max_concepts=10,
+        max_prompt_chars=100_000,
+        max_chunks=10,
+    )
+    assert result.chunks == 3
+    assert [item["name"] for item in result.concepts] == ["InnoDB", "MVCC"]
+    assert len(result.relations) == 1
+    assert result.relations[0]["evidence"][0]["locator"] == "第 3 段"
+
+
 def test_chunks_cover_the_whole_document_within_budget():
     segments = [
         {"index": index, "locator": f"第 {index} 段", "text": "x" * 1000}
@@ -241,6 +337,20 @@ def test_truncation_flag_reflects_coverage():
     knowledge = ExtractedKnowledge(covered_segments=10, total_segments=12)
     assert knowledge.truncated is True
     assert ExtractedKnowledge(covered_segments=12, total_segments=12).truncated is False
+
+
+class ScriptedModel:
+    """Returns one prepared reply per chunk, in order."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = 0
+
+    def complete_json(self, system, user):
+        assert "正文片段" in user
+        reply = self.replies[self.calls]
+        self.calls += 1
+        return reply
 
 
 def model_settings(**overrides):

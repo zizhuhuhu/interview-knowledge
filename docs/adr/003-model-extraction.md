@@ -18,6 +18,8 @@
 3. **编码按 UTF-8 优先、其次可读中文**。GBK/GB18030 资料仍常见，因此非 UTF-8 时在候选编码中选择中文占比最高者。
 4. **抽取是独立的持久任务**。文本任务（TEXT）与模型任务（EXTRACT）共用 `parse_tasks` 表、行锁与租约，通过 `kind` 区分；每次重解析清除未确认候选，避免旧候选冒充新正文的结果。
 4.1 **超长文档分块而非截断**。每块受字符预算与片段数双重约束，整篇受块数上限约束；块结果按知识名称合并、证据合并，跨块关系不生成；块边界续租并写回进度。块数上限之外的部分会被明确报告，不再静默丢弃。某块失败时保留已完成块的结果并注明失败位置。
+4.2 **概念带重要度**。模型为每个概念给出 0–1 的 importance，服务端钳制后入库，候选按重要度排序，界面把 ≥0.75 标为「核心」。这是「先核心、再扩展」的前置条件：没有权重时上百个概念等权，无法决定从哪扩展。
+4.3 **关系端点按全篇校验**。校验关系的端点时使用整篇文档的概念集而非当前块的概念集，引文仍必须逐字落在当前块内。原文常把「X 使用 Y」写在一处、Y 的定义写在另一处，按块校验会丢掉这类关系，这是初版 36% 概念孤立的主因。
 5. **模型只产出候选**。输出写入 `knowledge_candidates`，带 `evidence`（片段序号、locator、逐字引文）、`matched_id`（命中的已有节点）与状态机 `PENDING → APPROVED / REJECTED`。审批是唯一的写图入口。
 6. **证据必须逐字存在**。概念名、别名和引文都要能在已存正文中找到，找不到即丢弃；关系类型限定在既有五种，端点必须是本轮候选或图谱已有节点。伪造的概念与端点不会进入候选表——端到端验证专门覆盖了这一点。
 7. **未配置模型不降级、不伪造**。`LLM_*` 三项未齐时文档标记 `UNAVAILABLE`，`POST /documents/{id}/extract` 返回 503，正文提取照常可用。
@@ -32,7 +34,7 @@
 ## 影响
 
 - 新增依赖：beautifulsoup4、lxml、openpyxl、python-pptx、striprtf、charset-normalizer。
-- 新增表 `knowledge_candidates`；`documents` 增加 `extraction_status`、`extraction_error`、`extracted_at`、`processed_segments`、`extraction_progress`、`source_id`；`parse_tasks` 增加 `kind`。
+- 新增表 `knowledge_candidates`；`documents` 增加 `extraction_status`、`extraction_error`、`extracted_at`、`processed_segments`、`extraction_progress`、`source_id`；`parse_tasks` 增加 `kind`；`knowledge_candidates` 增加 `importance`。
 - 审批会为文档惰性创建一个 `Source` 节点（type=上传文档，locator=文档 id），因此确认后的知识始终带来源；来源状态改为"有 url 或 locator 即 AVAILABLE"。
 - 成本控制：单块最多 `LLM_MAX_PROMPT_CHARS`（默认 24000 字符）与 `LLM_MAX_SEGMENTS`（默认 400 段），单篇最多 `LLM_MAX_CHUNKS` 块（默认 20），每块最多 `LLM_MAX_CONCEPTS` 个概念。
 

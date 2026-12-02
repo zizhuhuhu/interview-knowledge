@@ -19,7 +19,7 @@ MAX_QUOTE = 300
 
 SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面试知识库抽取知识点。
 只输出一个 json 对象（JSON），不要输出解释或 Markdown 代码块，结构如下：
-{"concepts":[{"name":"","aliases":"","semanticKey":"","summary":"","topic":"","quote":"","segment":1}],
+{"concepts":[{"name":"","aliases":"","semanticKey":"","summary":"","topic":"","importance":0.0,"quote":"","segment":1}],
  "relations":[{"from":"","to":"","type":"IS_A","explanation":"","quote":"","segment":1}]}
 
 规则：
@@ -27,10 +27,16 @@ SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面�
 2. quote 必须是原文的逐字摘录，不超过 60 字，不得改写、拼接或概括；segment 是这段文字所在的片段编号。
 3. summary 用一句话给出定义，不超过 80 字，只能依据原文。
 4. semanticKey 用小写英文，形如 java:java.util.hashmap，无法确定时留空。
-5. relations 的 type 只能是 IS_A、PART_OF、USES、REQUIRES、CONTRASTS_WITH；
-   没有原文直接依据的关系不要输出；from 与 to 必须是本片段中出现的概念。
-6. 只提取与计算机技术面试相关的概念；不确定的宁可不输出。
-7. 最多提取 {limit} 个概念。"""
+5. importance 是 0 到 1 的重要度，按校招面试权重判断：被反复讲解、有独立定义、
+   常被追问原理、有明确应用场景的给 0.7 以上；只是顺带提到的名词给 0.3 以下。
+6. relations 的 type 只能是 IS_A、PART_OF、USES、REQUIRES、CONTRASTS_WITH：
+   IS_A 表示一种/属于，PART_OF 表示组成部分，USES 表示使用了某机制或组件，
+   REQUIRES 表示实现或运行依赖某个前置条件，CONTRASTS_WITH 表示容易混淆的对照。
+7. 关系的 from 与 to 必须是原文中出现过的技术名词，可以不作为概念单独输出。
+   原文出现「X 是 Y 的一种」「X 依赖 Y」「X 通过 Y 实现」「X 与 Y 的区别」这类
+   明确表述时必须输出对应关系，不要因为两个词分处不同段落而省略。
+8. 只提取与计算机技术面试相关的概念；不确定的宁可不输出。
+9. 最多提取 {limit} 个概念。"""
 
 
 @dataclass
@@ -55,6 +61,17 @@ def _clean(value, limit: int) -> str:
     if not isinstance(value, str):
         return ""
     return " ".join(value.split())[:limit]
+
+
+def _score(value) -> float:
+    """Clamp a model-reported importance into 0..1; unusable input scores zero."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number:  # NaN
+        return 0.0
+    return round(min(max(number, 0.0), 1.0), 3)
 
 
 def plan_chunks(
@@ -106,6 +123,10 @@ def merge(concepts: list[dict], relations: list[dict]) -> tuple[list[dict], list
             existing["summary"] = concept["summary"]
         if not existing.get("aliases") and concept.get("aliases"):
             existing["aliases"] = concept["aliases"]
+        existing["importance"] = max(
+            existing.get("importance", 0.0), concept.get("importance", 0.0)
+        )
+    merged.sort(key=lambda item: (-item.get("importance", 0.0), item["name"]))
     seen: set[tuple[str, str, str]] = set()
     unique_relations: list[dict] = []
     for relation in relations:
@@ -164,13 +185,13 @@ def _locate(segments: list[dict], index, quote: str) -> dict | None:
     return None
 
 
-def normalise(
+def normalise_concepts(
     raw: dict,
     segments: list[dict],
     known: dict[str, str],
     max_concepts: int,
-) -> tuple[list[dict], list[dict]]:
-    """Validate model output against the stored text and drop unverifiable items."""
+) -> list[dict]:
+    """Keep only concepts that exist in the text and carry a literal quote."""
     document_text = _norm(" ".join(segment["text"] for segment in segments))
     concepts: list[dict] = []
     seen: set[str] = set()
@@ -204,11 +225,24 @@ def normalise(
                 "semanticKey": _clean(item.get("semanticKey"), 255),
                 "summary": _clean(item.get("summary"), 400) or evidence["quote"][:200],
                 "topic": _clean(item.get("topic"), 100),
+                "importance": _score(item.get("importance")),
                 "evidence": [evidence],
                 "matchedId": known.get(key),
             }
         )
-    allowed = {_norm(concept["name"]) for concept in concepts} | set(known)
+    return concepts
+
+
+def normalise_relations(
+    raw: dict,
+    segments: list[dict],
+    allowed: set[str],
+) -> list[dict]:
+    """Keep relations whose claim is quoted from this chunk.
+
+    ``allowed`` is the document-wide concept set, not the chunk's own, so a
+    relation stated in chunk 3 may connect a concept defined in chunk 1.
+    """
     relations: list[dict] = []
     pair_seen: set[tuple[str, str, str]] = set()
     for item in raw.get("relations") or []:
@@ -243,7 +277,19 @@ def normalise(
                 "evidence": [evidence],
             }
         )
-    return concepts, relations
+    return relations
+
+
+def normalise(
+    raw: dict,
+    segments: list[dict],
+    known: dict[str, str],
+    max_concepts: int,
+) -> tuple[list[dict], list[dict]]:
+    """Single-chunk validation; kept for direct use and tests."""
+    concepts = normalise_concepts(raw, segments, known, max_concepts)
+    allowed = {_norm(concept["name"]) for concept in concepts} | set(known)
+    return concepts, normalise_relations(raw, segments, allowed)
 
 
 def extract_all(
@@ -299,13 +345,20 @@ def extract_all(
                 names.add(_norm(item.get("from")))
                 names.add(_norm(item.get("to")))
     known = match(sorted(name for name in names if name)) if match else {}
-    concepts: list[dict] = []
+    per_chunk = [
+        normalise_concepts(raw, chunk, known, max_concepts)
+        for chunk, raw in zip(chunks, raws)
+    ]
+    # Relations are validated against every concept in the document, so a claim
+    # stated in one chunk may join a concept defined in another chunk.
+    document_concepts = {_norm(item["name"]) for group in per_chunk for item in group}
+    allowed = document_concepts | set(known)
     relations: list[dict] = []
     for chunk, raw in zip(chunks, raws):
-        chunk_concepts, chunk_relations = normalise(raw, chunk, known, max_concepts)
-        concepts.extend(chunk_concepts)
-        relations.extend(chunk_relations)
-    merged_concepts, merged_relations = merge(concepts, relations)
+        relations.extend(normalise_relations(raw, chunk, allowed))
+    merged_concepts, merged_relations = merge(
+        [item for group in per_chunk for item in group], relations
+    )
     return ExtractedKnowledge(
         concepts=merged_concepts,
         relations=merged_relations,
@@ -337,6 +390,7 @@ def store_candidates(
                 name=concept["name"],
                 payload=payload,
                 evidence=concept["evidence"],
+                importance=concept.get("importance", 0.0),
                 matched_id=concept.get("matchedId"),
             )
         )

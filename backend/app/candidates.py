@@ -31,6 +31,7 @@ class CandidateView(Schema):
     name: str
     payload: dict
     evidence: list[dict]
+    importance: float
     status: str
     matched: bool
     matched_id: str | None
@@ -67,6 +68,7 @@ def candidate_view(candidate: KnowledgeCandidate) -> CandidateView:
         name=candidate.name,
         payload=candidate.payload or {},
         evidence=candidate.evidence or [],
+        importance=candidate.importance or 0.0,
         status=candidate.status,
         matched=bool(candidate.matched_id or candidate.created_knowledge_id),
         matched_id=candidate.matched_id or candidate.created_knowledge_id,
@@ -116,7 +118,11 @@ def list_candidates(
     rows = db.scalars(
         select(KnowledgeCandidate)
         .where(*filters)
-        .order_by(KnowledgeCandidate.kind, KnowledgeCandidate.created_at)
+        .order_by(
+            KnowledgeCandidate.kind,
+            KnowledgeCandidate.importance.desc(),
+            KnowledgeCandidate.created_at,
+        )
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
@@ -191,7 +197,11 @@ def approve_all(
             KnowledgeCandidate.document_id == document_id,
             KnowledgeCandidate.status == "PENDING",
         )
-        .order_by(KnowledgeCandidate.kind, KnowledgeCandidate.created_at)
+        .order_by(
+            KnowledgeCandidate.kind,
+            KnowledgeCandidate.importance.desc(),
+            KnowledgeCandidate.created_at,
+        )
         .with_for_update()
     ).all()
     approved, blocked = 0, []
