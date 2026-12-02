@@ -1743,6 +1743,10 @@ summary {
 .graph-edges path.focused { stroke:var(--accent); stroke-width:1.8; opacity:1; }
 .graph-divider line { stroke:var(--border); stroke-width:1; stroke-dasharray:6 6; vector-effect:non-scaling-stroke; }
 .graph-divider text { font:10px var(--font-mono); fill:var(--muted); }
+.graph-clusters rect { fill:var(--surface); stroke:var(--border); stroke-width:1; vector-effect:non-scaling-stroke; }
+.graph-clusters text { font:11px var(--font-body); fill:var(--text); }
+.graph-cluster-count { font:10px var(--font-mono); fill:var(--muted); }
+.graph-edges path.cross { stroke:var(--warning); stroke-width:1.1; opacity:.6; stroke-dasharray:4 3; }
 .graph-node.isolated circle { stroke:var(--control); }
 .graph-node.isolated .graph-label { fill:var(--muted); }
 .graph-node { cursor:pointer; transition:opacity 150ms; }

@@ -9,7 +9,7 @@ const selectedId = shallowRef('')
 
 const layout = computed(() =>
   layoutGraph(
-    props.knowledge.map(item => item.id),
+    props.knowledge.map(item => ({ id: item.id, group: item.topic || item.scope || '' })),
     props.relations.map(item => ({ from: item.from, to: item.to }))
   )
 )
@@ -17,6 +17,7 @@ const nodeById = computed(() => new Map(props.knowledge.map(item => [item.id, it
 const indexOf = computed(() => new Map(props.knowledge.map((item, position) => [position, item])))
 const linkedCount = computed(() => layout.value.nodes.filter(node => node.linked).length)
 const isolatedCount = computed(() => layout.value.nodes.length - linkedCount.value)
+const internalEdges = computed(() => layout.value.edges.filter(edge => edge.internal))
 
 const selected = computed(() => props.knowledge.find(item => item.id === selectedId.value) ?? null)
 const linked = computed(() => {
@@ -119,25 +120,33 @@ function isFocusedEdge(from: number, to: number) {
   const current = selected.value.id
   return layout.value.nodes[from]?.id === current || layout.value.nodes[to]?.id === current
 }
+// Cross-topic relations are the main source of visual noise; show them only for
+// the node the reader is inspecting.
+const crossEdges = computed(() =>
+  selected.value
+    ? layout.value.edges.filter(edge => !edge.internal && isFocusedEdge(edge.from, edge.to))
+    : []
+)
 function radius(degree: number) {
-  return 3.5 + Math.min(degree, 14) * 0.65
+  return 3.5 + Math.min(degree, 14) * 0.6
 }
-const showLabels = computed(() => linkedCount.value <= 45 || scale.value >= 1.3)
+const showAllLabels = computed(() => linkedCount.value <= 25 || scale.value >= 2.2)
 const zoomLabel = computed(() => `${Math.round(scale.value * 100)}%`)
 </script>
 <template>
  <section class="graph-workspace" aria-label="知识图谱工作区">
   <div class="graph-field">
-   <div class="graph-caption"><span class="graph-key"/>已入库<span class="muted">{{ knowledge.length }} 知识 · {{ relations.length }} 关系 · {{ isolatedCount }} 未关联</span><span class="graph-hint">滚轮缩放 · 拖动平移</span></div>
+   <div class="graph-caption"><span class="graph-key"/>按主题分组<span class="muted">{{ knowledge.length }} 知识 · {{ relations.length }} 关系 · {{ layout.clusters.length }} 组 · {{ isolatedCount }} 未关联</span><span class="graph-hint">滚轮缩放 · 拖动平移 · 点节点看关联</span></div>
    <div v-if="knowledge.length" class="graph-stage" :class="{dragging}" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
     <svg ref="svg" class="graph-canvas" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
      <g :transform="`translate(${translate.x} ${translate.y}) scale(${scale})`">
-      <g class="graph-edges"><path v-for="edge in layout.edges" :key="edge.key" :d="edge.path" :class="{focused:isFocusedEdge(edge.from,edge.to)}"/></g>
+      <g class="graph-clusters"><g v-for="cell in layout.clusters" :key="cell.index"><rect :x="cell.x+5" :y="cell.y+4" :width="cell.width-10" :height="cell.height-8" rx="10"/><text :x="cell.x+14" :y="cell.y+18">{{ cell.name }}<tspan dx="6" class="graph-cluster-count">{{ cell.count }}</tspan></text></g></g>
+      <g class="graph-edges"><path v-for="edge in internalEdges" :key="edge.key" :d="edge.path" :class="{focused:isFocusedEdge(edge.from,edge.to)}"/><path v-for="edge in crossEdges" :key="`x-${edge.key}`" class="cross" :d="edge.path"/></g>
       <g v-if="layout.splitY!==null" class="graph-divider"><line :x1="0" :y1="layout.splitY" :x2="1000" :y2="layout.splitY"/><text :x="14" :y="layout.splitY-10">未关联知识点 {{ isolatedCount }}</text></g>
       <g class="graph-nodes">
        <g v-for="(node, position) in layout.nodes" :key="node.id" class="graph-node" :class="{selected:selectedId===node.id,dim:focusedIds.size>0&&!focusedIds.has(node.id),isolated:!node.linked}" :transform="`translate(${node.x} ${node.y})`" role="button" tabindex="0" :aria-label="`选择${indexOf.get(position)?.name??''}`" @click="selectNode(node.id)" @keydown.enter.prevent="selectNode(node.id)">
         <circle :r="node.linked?radius(node.degree):3.2" :class="{foundation:indexOf.get(position)?.scope==='公共基础'}"/>
-        <text v-if="showLabels||focusedIds.has(node.id)||!node.linked" class="graph-label" :y="(node.linked?radius(node.degree):3.2)+11" text-anchor="middle">{{ indexOf.get(position)?.name }}</text>
+        <text v-if="showAllLabels||focusedIds.has(node.id)||node.degree>=8||!node.linked" class="graph-label" :y="(node.linked?radius(node.degree):3.2)+11" text-anchor="middle">{{ indexOf.get(position)?.name }}</text>
        </g>
       </g>
      </g>
