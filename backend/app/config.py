@@ -46,7 +46,11 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=120, ge=5, le=600)
     llm_max_segments: int = Field(default=60, ge=1, le=400)
     llm_max_concepts: int = Field(default=60, ge=1, le=300)
+    llm_max_tokens: int = Field(default=8192, ge=256, le=131072)
     llm_json_mode: bool = True
+    # DeepSeek defaults to thinking and ignores temperature there. "auto" omits the
+    # field so other providers are not sent an unknown parameter.
+    llm_thinking: str = "auto"
 
     @property
     def llm_configured(self) -> bool:

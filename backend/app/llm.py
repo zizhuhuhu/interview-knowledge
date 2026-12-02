@@ -2,6 +2,14 @@
 
 The service is deliberately narrow: one JSON-object completion, explicit
 timeouts, and errors that never carry the API key or the raw endpoint.
+
+DeepSeek specifics handled here:
+
+* thinking mode is on by default and would ignore ``temperature`` and inflate
+  cost, so the request disables it unless the operator opts in;
+* JSON mode requires the word "json" in the prompt and a sensible
+  ``max_tokens``, otherwise truncated output comes back as blank content;
+* unparseable content is replaced with spaces, so one retry is worth doing.
 """
 
 import json
@@ -20,12 +28,19 @@ class ModelOutputError(RuntimeError):
     """The model answered, but not with the JSON contract we asked for."""
 
 
-_FENCE = re.compile(r"```(?:json)?|```", re.IGNORECASE)
+_FENCE = re.compile(r"```(?:json)?", re.IGNORECASE)
+THINKING = {
+    "auto": None,
+    "enabled": {"type": "enabled"},
+    "disabled": {"type": "disabled"},
+}
 
 
 def parse_json_object(content: str) -> dict:
     """Accept a bare object, a fenced block, or an object embedded in prose."""
-    text = content.strip()
+    text = (content or "").strip()
+    if not text:
+        raise ModelOutputError("模型返回了空正文")
     if text.startswith("```"):
         text = _FENCE.sub("", text).strip()
     try:
@@ -50,34 +65,70 @@ class ChatModel:
         self.model = settings.llm_model
         self.timeout = settings.llm_timeout_seconds
         self.json_mode = settings.llm_json_mode
+        self.max_tokens = settings.llm_max_tokens
+        self.thinking = THINKING.get(settings.llm_thinking.strip().lower(), None)
 
-    def complete_json(self, system: str, user: str) -> dict:
-        payload: dict = {
+    def payload(self, system: str, user: str) -> dict:
+        body: dict = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             "temperature": 0.1,
+            "max_tokens": self.max_tokens,
             "stream": False,
         }
         if self.json_mode:
-            payload["response_format"] = {"type": "json_object"}
+            body["response_format"] = {"type": "json_object"}
+        if self.thinking is not None:
+            body["thinking"] = self.thinking
+        return body
+
+    def complete_json(self, system: str, user: str) -> dict:
+        body = self.payload(system, user)
+        last: Exception | None = None
+        for attempt in range(2):
+            content = self._post(body)
+            try:
+                return parse_json_object(content)
+            except ModelOutputError as exc:
+                last = exc
+                if attempt == 0:
+                    body = self.payload(
+                        system,
+                        user + "\n\n再次强调：只输出一个 json 对象，不要空格或解释。",
+                    )
+        raise last or ModelOutputError("模型没有返回可解析的 JSON")
+
+    def _post(self, body: dict) -> str:
         try:
             with httpx.Client(timeout=self.timeout) as client:
                 response = client.post(
                     self.endpoint,
-                    json=payload,
+                    json=body,
                     headers={"Authorization": f"Bearer {self.api_key}"},
                 )
         except httpx.HTTPError as exc:
             raise ModelUnavailable(f"无法连接模型服务（{type(exc).__name__}）") from exc
         if response.status_code >= 400:
-            raise ModelUnavailable(f"模型服务返回 HTTP {response.status_code}")
+            raise ModelUnavailable(self._error(response))
         try:
             content = response.json()["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ModelOutputError("模型响应缺少正文") from exc
         if not isinstance(content, str) or not content.strip():
             raise ModelOutputError("模型返回了空正文")
-        return parse_json_object(content)
+        return content
+
+    @staticmethod
+    def _error(response: httpx.Response) -> str:
+        """Keep provider diagnostics short and free of the request body."""
+        detail = ""
+        try:
+            payload = response.json()
+            detail = str(payload.get("error", {}).get("message", ""))[:160]
+        except ValueError:
+            detail = (response.text or "")[:160]
+        suffix = f"：{detail}" if detail else ""
+        return f"模型服务返回 HTTP {response.status_code}{suffix}"

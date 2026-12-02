@@ -19,7 +19,7 @@ MAX_QUOTE = 300
 MAX_PROMPT_CHARS = 24_000
 
 SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面试知识库抽取知识点。
-只输出一个 JSON 对象，不要输出解释或 Markdown 代码块，结构如下：
+只输出一个 json 对象（JSON），不要输出解释或 Markdown 代码块，结构如下：
 {"concepts":[{"name":"","aliases":"","semanticKey":"","summary":"","topic":"","quote":"","segment":1}],
  "relations":[{"from":"","to":"","type":"IS_A","explanation":"","quote":"","segment":1}]}
 

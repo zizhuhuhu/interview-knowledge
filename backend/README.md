@@ -98,6 +98,17 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 
 配置 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 三项后，正文就绪会自动排队抽取；未配置时文档标记"未配置模型"，不产生候选。
 
+DeepSeek 示例（API 的模型名是 `deepseek-flash`，`deepseek-v4-flash` 为兼容旧名，`deepseek-v4.1-flash` 不是合法模型名）：
+
+```ini
+LLM_BASE_URL=https://api.deepseek.com
+LLM_MODEL=deepseek-flash
+LLM_API_KEY=sk-...
+LLM_THINKING=disabled
+```
+
+DeepSeek 默认开启思考模式，该模式忽略 `temperature` 且显著增加耗时与费用，抽取场景应设为 `disabled`；换成不认这个字段的服务商时改为 `auto`，客户端就不会发送该参数。JSON 模式要求提示词包含小写 `json`，客户端已满足，并会为被截断的空白返回重试一次。
+
 接入真实模型后先自检，不需要上传文档：
 
 ```powershell
@@ -105,7 +116,7 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 .\.venv\Scripts\python.exe -m app.cli check-model
 ```
 
-自检会打印实际请求地址、模型名、JSON 模式、耗时和模型返回的概念。失败时区分"未配置"、"无法连接/HTTP 错误"和"返回的不是 JSON"，并提示是否应关闭 `LLM_JSON_MODE`。
+自检会打印实际请求地址、模型名、JSON 模式、思考模式、最大输出、耗时和模型返回的概念。失败时区分"未配置"、"无法连接/HTTP 错误（附服务端 message）"和"返回的不是 JSON"，并提示是否应关闭 `LLM_JSON_MODE`。
 
 抽取把正文片段编号后送入模型，要求返回概念与关系的 JSON。写库前逐条校验：概念名与别名必须出现在原文，引文必须能在某个片段中逐字找到，关系类型限定 IS_A/PART_OF/USES/REQUIRES/CONTRASTS_WITH，端点必须是本轮候选或图谱已有节点。不满足的条目直接丢弃。
 
@@ -115,7 +126,7 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 
 ## 配置与测试
 
-根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_JSON_MODE`。当前服务只监听本机。
+根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_THINKING`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_MAX_TOKENS`、`LLM_JSON_MODE`。当前服务只监听本机。
 
 ```powershell
 # backend 目录，34 项检查；图谱用例只创建并清理本次随机测试资源

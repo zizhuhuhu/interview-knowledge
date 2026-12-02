@@ -3,7 +3,7 @@
 import pytest
 
 from app.extraction import ExtractedKnowledge, normalise, select_segments
-from app.llm import ModelOutputError, parse_json_object
+from app.llm import ChatModel, ModelOutputError, parse_json_object
 
 SEGMENTS = [
     {
@@ -158,3 +158,41 @@ def test_prompt_budget_truncates_instead_of_overflowing():
     chosen, truncated = select_segments(segments, 60, max_chars=5000)
     assert truncated and len(chosen) == 5
     assert ExtractedKnowledge().concepts == []
+
+
+def model_settings(**overrides):
+    from pydantic import SecretStr
+
+    from app.config import Settings
+
+    values = {
+        "_env_file": None,
+        "mysql_password": "test-only",
+        "neo4j_password": "test-only-graph",
+        "llm_base_url": "https://api.deepseek.com",
+        "llm_api_key": SecretStr("test-key"),
+        "llm_model": "deepseek-flash",
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+def test_request_body_asks_for_json_without_thinking():
+    body = ChatModel(model_settings(llm_thinking="disabled")).payload("system", "user")
+    assert body["model"] == "deepseek-flash"
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["thinking"] == {"type": "disabled"}
+    assert body["max_tokens"] == 8192
+    assert body["temperature"] == 0.1
+
+
+def test_thinking_field_is_omitted_by_default():
+    # Other OpenAI-compatible providers reject unknown parameters.
+    assert "thinking" not in ChatModel(model_settings()).payload("system", "user")
+
+
+def test_blank_content_is_retried_once(monkeypatch):
+    model = ChatModel(model_settings())
+    replies = iter(["   ", '{"concepts": []}'])
+    monkeypatch.setattr(model, "_post", lambda body: next(replies))
+    assert model.complete_json("system", "user") == {"concepts": []}

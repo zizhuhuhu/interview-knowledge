@@ -101,11 +101,13 @@ def check_model() -> int:
     print(f"地址   : {settings.llm_base_url.rstrip('/')}/chat/completions")
     print(f"模型   : {settings.llm_model}")
     print(f"JSON模式: {'on' if settings.llm_json_mode else 'off'}")
+    print(f"思考模式: {settings.llm_thinking}")
+    print(f"最大输出: {settings.llm_max_tokens} tokens")
     started = time.monotonic()
     try:
         result = ChatModel(settings).complete_json(
-            "只输出一个 JSON 对象，不要解释，不要 Markdown 代码块。",
-            '把句子中的技术名词放进 concepts，输出 {"concepts":[{"name":""}]}。'
+            "只输出一个 json 对象，不要解释，不要 Markdown 代码块。",
+            '把句子中的技术名词放进 concepts，输出 {"concepts":[{"name":""}]} 这样的 json。'
             "句子：HashMap 基于哈希表实现。",
         )
     except (ModelUnavailable, ModelOutputError) as exc:
