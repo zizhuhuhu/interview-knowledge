@@ -1,0 +1,9 @@
+# 仓库统一按 LF 存储与检出，避免 Windows 换行符造成整文件改动。
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.docx binary
+*.ico binary

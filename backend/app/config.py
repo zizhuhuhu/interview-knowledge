@@ -1,0 +1,58 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(PROJECT_DIR / ".env", BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    mysql_host: str = "127.0.0.1"
+    mysql_port: int = Field(default=3307, ge=1, le=65535)
+    mysql_database: str = "interview_knowledge"
+    mysql_user: str = "interview_app"
+    mysql_password: SecretStr = Field(min_length=1)
+    neo4j_uri: str = "bolt://127.0.0.1:7687"
+    neo4j_user: str = "neo4j"
+    neo4j_database: str = "neo4j"
+    neo4j_password: SecretStr = Field(min_length=8)
+    jwt_secret: SecretStr = Field(default="", repr=False)
+    jwt_access_minutes: int = Field(default=60, ge=1, le=1440)
+    jwt_issuer: str = "zhixu-api"
+    jwt_audience: str = "zhixu-admin"
+    allowed_origins: list[str] = [
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:8000",
+    ]
+    upload_dir: Path = PROJECT_DIR / "data" / "uploads"
+    request_temp_dir: Path = PROJECT_DIR / ".cache" / "http-upload"
+    worker_enabled: bool = True
+
+    @property
+    def mysql_url(self) -> URL:
+        # URL.create handles special characters without manual string escaping.
+        return URL.create(
+            "mysql+pymysql",
+            username=self.mysql_user,
+            password=self.mysql_password.get_secret_value(),
+            host=self.mysql_host,
+            port=self.mysql_port,
+            database=self.mysql_database,
+            query={"charset": "utf8mb4"},
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
