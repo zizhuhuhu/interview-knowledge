@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import secrets
+import time
 
 from alembic import command
 from alembic.config import Config
@@ -13,6 +14,7 @@ from app.config import BACKEND_DIR, PROJECT_DIR, get_settings
 from app.db.mysql import MySQLDatabase
 from app.db.neo4j import Neo4jDatabase
 from app.graph import GraphRepository
+from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import AdminUser
 
 
@@ -90,12 +92,50 @@ def reset_password(username: str):
         database.close()
 
 
+def check_model() -> int:
+    """Verify the configured endpoint before uploading a document."""
+    settings = get_settings()
+    if not settings.llm_configured:
+        print("未配置模型：请在根目录 .env 设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL。")
+        return 1
+    print(f"地址   : {settings.llm_base_url.rstrip('/')}/chat/completions")
+    print(f"模型   : {settings.llm_model}")
+    print(f"JSON模式: {'on' if settings.llm_json_mode else 'off'}")
+    started = time.monotonic()
+    try:
+        result = ChatModel(settings).complete_json(
+            "只输出一个 JSON 对象，不要解释，不要 Markdown 代码块。",
+            '把句子中的技术名词放进 concepts，输出 {"concepts":[{"name":""}]}。'
+            "句子：HashMap 基于哈希表实现。",
+        )
+    except (ModelUnavailable, ModelOutputError) as exc:
+        print(f"调用失败：{exc}")
+        if settings.llm_json_mode:
+            print(
+                "若服务端不支持 response_format，请在 .env 设置 LLM_JSON_MODE=false 后重试。"
+            )
+        return 1
+    elapsed = time.monotonic() - started
+    names = [
+        str(item.get("name"))
+        for item in result.get("concepts") or []
+        if isinstance(item, dict) and item.get("name")
+    ]
+    print(f"耗时   : {elapsed:.1f}s")
+    print(f"返回字段: {', '.join(result) or '(空)'}")
+    print(f"概念   : {', '.join(names) or '(空)'}")
+    print("模型连通。上传文档后会自动生成知识候选。")
+    return 0
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["init", "reset-password"])
+    parser.add_argument("command", choices=["init", "reset-password", "check-model"])
     parser.add_argument("--username", default="admin")
     args = parser.parse_args()
     if args.command == "init":
         initialize(args.username)
+    elif args.command == "check-model":
+        raise SystemExit(check_model())
     else:
         reset_password(args.username)

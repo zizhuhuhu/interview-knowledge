@@ -98,6 +98,15 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 
 配置 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 三项后，正文就绪会自动排队抽取；未配置时文档标记"未配置模型"，不产生候选。
 
+接入真实模型后先自检，不需要上传文档：
+
+```powershell
+# backend 目录；只读取当前配置，不写数据库、不写图谱
+.\.venv\Scripts\python.exe -m app.cli check-model
+```
+
+自检会打印实际请求地址、模型名、JSON 模式、耗时和模型返回的概念。失败时区分"未配置"、"无法连接/HTTP 错误"和"返回的不是 JSON"，并提示是否应关闭 `LLM_JSON_MODE`。
+
 抽取把正文片段编号后送入模型，要求返回概念与关系的 JSON。写库前逐条校验：概念名与别名必须出现在原文，引文必须能在某个片段中逐字找到，关系类型限定 IS_A/PART_OF/USES/REQUIRES/CONTRASTS_WITH，端点必须是本轮候选或图谱已有节点。不满足的条目直接丢弃。
 
 候选保存在 MySQL `knowledge_candidates`，带原文引文、片段位置和命中的已有节点。管理员在文档检查器中逐条或批量确认；确认概念时按需创建文档对应的来源节点，确认关系要求两端知识已存在，否则返回 409 并提示缺失的端点。模型不会自动写入 Neo4j 的公共图谱。
