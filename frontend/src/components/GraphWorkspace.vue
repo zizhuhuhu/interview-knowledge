@@ -15,6 +15,9 @@ const layout = computed(() =>
 )
 const nodeById = computed(() => new Map(props.knowledge.map(item => [item.id, item])))
 const indexOf = computed(() => new Map(props.knowledge.map((item, position) => [position, item])))
+const linkedCount = computed(() => layout.value.nodes.filter(node => node.linked).length)
+const isolatedCount = computed(() => layout.value.nodes.length - linkedCount.value)
+
 const selected = computed(() => props.knowledge.find(item => item.id === selectedId.value) ?? null)
 const linked = computed(() => {
   const result: { edge: Relation; target: Knowledge }[] = []
@@ -35,46 +38,73 @@ const focusedIds = computed(() => {
   return ids
 })
 
-const zoom = ref(1)
-const pan = ref({ x: 0, y: 0 })
-const stage = ref<HTMLElement>()
+// Zoom and pan are applied to an SVG group, so nodes stay vector-crisp.
+const scale = ref(1)
+const translate = ref({ x: 0, y: 0 })
+const svg = ref<SVGSVGElement>()
 const dragging = ref(false)
-let dragStart = { x: 0, y: 0, panX: 0, panY: 0, moved: false }
+let dragStart = { clientX: 0, clientY: 0, origin: { x: 0, y: 0 }, moved: false }
+let dragAnchor = { x: 0, y: 0 }
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
+function clientToUser(clientX: number, clientY: number) {
+  const element = svg.value
+  if (!element) return { x: clientX, y: clientY }
+  const matrix = element.getScreenCTM()
+  if (!matrix) return { x: clientX, y: clientY }
+  const point = element.createSVGPoint()
+  point.x = clientX
+  point.y = clientY
+  const mapped = point.matrixTransform(matrix.inverse())
+  return { x: mapped.x, y: mapped.y }
+}
 function zoomAt(factor: number, clientX?: number, clientY?: number) {
-  const next = clamp(zoom.value * factor, 0.35, 6)
-  const ratio = next / zoom.value
-  const box = stage.value?.getBoundingClientRect()
-  const originX = clientX != null && box ? clientX - box.left : (box?.width ?? 0) / 2
-  const originY = clientY != null && box ? clientY - box.top : (box?.height ?? 0) / 2
-  pan.value = {
-    x: originX - (originX - pan.value.x) * ratio,
-    y: originY - (originY - pan.value.y) * ratio,
+  const next = clamp(scale.value * factor, 0.6, 9)
+  const ratio = next / scale.value
+  const anchor =
+    clientX !== undefined && clientY !== undefined
+      ? clientToUser(clientX, clientY)
+      : { x: 500, y: 350 }
+  translate.value = {
+    x: anchor.x - (anchor.x - translate.value.x) * ratio,
+    y: anchor.y - (anchor.y - translate.value.y) * ratio,
   }
-  zoom.value = next
+  scale.value = next
 }
 function onWheel(event: WheelEvent) {
-  zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX, event.clientY)
+  zoomAt(Math.exp(-event.deltaY * 0.0012), event.clientX, event.clientY)
 }
 function resetView() {
-  zoom.value = 1
-  pan.value = { x: 0, y: 0 }
+  scale.value = 1
+  translate.value = { x: 0, y: 0 }
 }
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0) return
+  dragAnchor = clientToUser(event.clientX, event.clientY)
+  dragStart = {
+    clientX: event.clientX,
+    clientY: event.clientY,
+    origin: { ...translate.value },
+    moved: false,
+  }
   dragging.value = true
-  dragStart = { x: event.clientX, y: event.clientY, panX: pan.value.x, panY: pan.value.y, moved: false }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 function onPointerMove(event: PointerEvent) {
   if (!dragging.value) return
-  const deltaX = event.clientX - dragStart.x
-  const deltaY = event.clientY - dragStart.y
-  if (Math.abs(deltaX) + Math.abs(deltaY) > 4) dragStart.moved = true
-  pan.value = { x: dragStart.panX + deltaX, y: dragStart.panY + deltaY }
+  if (
+    Math.abs(event.clientX - dragStart.clientX) + Math.abs(event.clientY - dragStart.clientY) >
+    4
+  ) {
+    dragStart.moved = true
+  }
+  const current = clientToUser(event.clientX, event.clientY)
+  translate.value = {
+    x: dragStart.origin.x + (current.x - dragAnchor.x),
+    y: dragStart.origin.y + (current.y - dragAnchor.y),
+  }
 }
 function onPointerUp(event: PointerEvent) {
   dragging.value = false
@@ -87,27 +117,28 @@ function selectNode(id: string) {
 function isFocusedEdge(from: number, to: number) {
   if (!selected.value) return false
   const current = selected.value.id
-  const start = layout.value.nodes[from]?.id
-  const end = layout.value.nodes[to]?.id
-  return start === current || end === current
+  return layout.value.nodes[from]?.id === current || layout.value.nodes[to]?.id === current
 }
 function radius(degree: number) {
-  return 4 + Math.min(degree, 12) * 0.7
+  return 3.5 + Math.min(degree, 14) * 0.65
 }
-const showLabels = computed(() => props.knowledge.length <= 40 || zoom.value >= 1.4)
-const zoomLabel = computed(() => `${Math.round(zoom.value * 100)}%`)
+const showLabels = computed(() => linkedCount.value <= 45 || scale.value >= 1.3)
+const zoomLabel = computed(() => `${Math.round(scale.value * 100)}%`)
 </script>
 <template>
  <section class="graph-workspace" aria-label="知识图谱工作区">
   <div class="graph-field">
-   <div class="graph-caption"><span class="graph-key"/>已入库<span class="muted">{{ knowledge.length }} 知识 · {{ layout.edges.length }} 关系</span><span class="graph-hint">滚轮缩放 · 拖动平移</span></div>
-   <div v-if="knowledge.length" ref="stage" class="graph-stage" :class="{dragging}" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
-    <svg class="graph-canvas" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet" :style="{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}">
-     <g class="graph-edges"><path v-for="edge in layout.edges" :key="edge.key" :d="edge.path" :class="{focused:isFocusedEdge(edge.from,edge.to)}"/></g>
-     <g class="graph-nodes">
-      <g v-for="(node, position) in layout.nodes" :key="node.id" class="graph-node" :class="{selected:selectedId===node.id,dim:focusedIds.size>0&&!focusedIds.has(node.id)}" :transform="`translate(${node.x} ${node.y})`" role="button" tabindex="0" :aria-label="`选择${indexOf.get(position)?.name??''}`" @click="selectNode(node.id)" @keydown.enter.prevent="selectNode(node.id)">
-       <circle :r="radius(node.degree)" :class="{foundation:indexOf.get(position)?.scope==='公共基础'}"/>
-       <text v-if="showLabels||focusedIds.has(node.id)" class="graph-label" :y="radius(node.degree)+12" text-anchor="middle">{{ indexOf.get(position)?.name }}</text>
+   <div class="graph-caption"><span class="graph-key"/>已入库<span class="muted">{{ knowledge.length }} 知识 · {{ relations.length }} 关系 · {{ isolatedCount }} 未关联</span><span class="graph-hint">滚轮缩放 · 拖动平移</span></div>
+   <div v-if="knowledge.length" class="graph-stage" :class="{dragging}" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
+    <svg ref="svg" class="graph-canvas" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
+     <g :transform="`translate(${translate.x} ${translate.y}) scale(${scale})`">
+      <g class="graph-edges"><path v-for="edge in layout.edges" :key="edge.key" :d="edge.path" :class="{focused:isFocusedEdge(edge.from,edge.to)}"/></g>
+      <g v-if="layout.splitY!==null" class="graph-divider"><line :x1="0" :y1="layout.splitY" :x2="1000" :y2="layout.splitY"/><text :x="14" :y="layout.splitY-10">未关联知识点 {{ isolatedCount }}</text></g>
+      <g class="graph-nodes">
+       <g v-for="(node, position) in layout.nodes" :key="node.id" class="graph-node" :class="{selected:selectedId===node.id,dim:focusedIds.size>0&&!focusedIds.has(node.id),isolated:!node.linked}" :transform="`translate(${node.x} ${node.y})`" role="button" tabindex="0" :aria-label="`选择${indexOf.get(position)?.name??''}`" @click="selectNode(node.id)" @keydown.enter.prevent="selectNode(node.id)">
+        <circle :r="node.linked?radius(node.degree):3.2" :class="{foundation:indexOf.get(position)?.scope==='公共基础'}"/>
+        <text v-if="showLabels||focusedIds.has(node.id)||!node.linked" class="graph-label" :y="(node.linked?radius(node.degree):3.2)+11" text-anchor="middle">{{ indexOf.get(position)?.name }}</text>
+       </g>
       </g>
      </g>
     </svg>

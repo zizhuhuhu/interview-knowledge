@@ -1738,9 +1738,13 @@ summary {
 /* Knowledge graph: force layout with pan and zoom. */
 .graph-stage { cursor:grab; overflow:hidden; touch-action:none; }
 .graph-stage.dragging { cursor:grabbing; }
-.graph-canvas { position:absolute; inset:0; width:100%; height:100%; transform-origin:0 0; will-change:transform; }
-.graph-edges path { stroke:var(--graph-line); stroke-width:1; fill:none; opacity:.45; vector-effect:non-scaling-stroke; transition:opacity 150ms; }
+.graph-canvas { position:absolute; inset:0; width:100%; height:100%; }
+.graph-edges path { stroke:var(--graph-line); stroke-width:.9; fill:none; opacity:.28; vector-effect:non-scaling-stroke; transition:opacity 150ms; }
 .graph-edges path.focused { stroke:var(--accent); stroke-width:1.8; opacity:1; }
+.graph-divider line { stroke:var(--border); stroke-width:1; stroke-dasharray:6 6; vector-effect:non-scaling-stroke; }
+.graph-divider text { font:10px var(--font-mono); fill:var(--muted); }
+.graph-node.isolated circle { stroke:var(--control); }
+.graph-node.isolated .graph-label { fill:var(--muted); }
 .graph-node { cursor:pointer; transition:opacity 150ms; }
 .graph-node circle { fill:var(--surface); stroke:var(--accent); stroke-width:1.4; }
 .graph-node circle.foundation { stroke:var(--graph-blue); }
