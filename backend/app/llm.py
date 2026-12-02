@@ -37,20 +37,25 @@ THINKING = {
 
 
 def parse_json_object(content: str) -> dict:
-    """Accept a bare object, a fenced block, or an object embedded in prose."""
+    """Accept a bare object, a fenced block, or an object embedded in prose.
+
+    ``strict=False`` is deliberate: models quote source text verbatim and often
+    emit a raw newline or tab inside a JSON string, which strict JSON forbids but
+    which parses cleanly once tolerated. The alternative is losing a whole chunk.
+    """
     text = (content or "").strip()
     if not text:
         raise ModelOutputError("模型返回了空正文")
     if text.startswith("```"):
         text = _FENCE.sub("", text).strip()
     try:
-        value = json.loads(text)
+        value = json.loads(text, strict=False)
     except json.JSONDecodeError:
         start, end = text.find("{"), text.rfind("}")
         if start < 0 or end <= start:
             raise ModelOutputError("模型没有返回 JSON 对象") from None
         try:
-            value = json.loads(text[start : end + 1])
+            value = json.loads(text[start : end + 1], strict=False)
         except json.JSONDecodeError as exc:
             raise ModelOutputError("模型返回的 JSON 无法解析") from exc
     if not isinstance(value, dict):

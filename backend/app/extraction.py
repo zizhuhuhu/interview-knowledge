@@ -279,7 +279,7 @@ def extract_all(
                 raise
             # Keep the chunks that already succeeded instead of discarding them.
             hint = (
-                "（可能是输出被截断：可调小 LLM_MAX_CONCEPTS 或调大 LLM_MAX_TOKENS）"
+                "（JSON 不完整或格式异常：可调小 LLM_MAX_CONCEPTS 后重试）"
                 if isinstance(exc, ModelOutputError)
                 else ""
             )

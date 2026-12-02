@@ -32,6 +32,13 @@ def test_parse_json_accepts_fences_and_prose():
         parse_json_object("没有任何 JSON")
 
 
+def test_parse_json_tolerates_raw_control_characters():
+    # Models quote source text verbatim and often emit a bare newline inside a string.
+    raw = '{"concepts":[{"name":"InnoDB","quote":"第一行\n第二行\t结束"}]}'
+    parsed = parse_json_object(raw)
+    assert parsed["concepts"][0]["quote"].endswith("结束")
+
+
 def test_quotes_must_be_literal_and_names_must_appear():
     raw = {
         "concepts": [

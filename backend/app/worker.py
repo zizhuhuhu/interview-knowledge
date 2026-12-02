@@ -150,6 +150,7 @@ class TextWorker:
                 segments,
                 utcnow(),
             )
+            document.segment_count = len(segments)
             if error:
                 document.extraction_status = "NOT_RUN"
             elif self.settings.llm_configured:

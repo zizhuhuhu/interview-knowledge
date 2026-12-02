@@ -55,6 +55,7 @@ class Document(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     segments: Mapped[list] = mapped_column(JSON, default=list)
+    segment_count: Mapped[int] = mapped_column(Integer, default=0)
     knowledge_ids: Mapped[list] = mapped_column(JSON, default=list)
     relation_ids: Mapped[list] = mapped_column(JSON, default=list)
     extraction_status: Mapped[str] = mapped_column(

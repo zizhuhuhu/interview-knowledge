@@ -92,6 +92,8 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 
 上传保存原文件并自动排队。原文件在根目录 data/uploads，HTTP 临时上传文件在 .cache/http-upload。软删除隐藏文档，保留原文件；运行中的任务不能删除。重新解析会清除未确认候选，已确认或已驳回的保留。
 
+文档列表不加载正文片段：`segments` 单个文档可达数百 KB，列表改用 `segment_count`，正文只在 `GET /documents/{id}/segments` 按需读取。否则 MySQL 排序这些大字段会触发 `Out of sort memory`（错误 1038），表现为列表接口 503。
+
 开发默认启动单个内置 Worker。独立 Worker 模式在根目录 .env 设置 `WORKER_ENABLED=false`，重启 API 后在 backend 目录运行 `python -m app.worker`。队列使用 MySQL 行锁和 5 分钟租约，最多自动恢复 3 次中断；任务异常后可手动重新解析。
 
 ## 模型知识抽取

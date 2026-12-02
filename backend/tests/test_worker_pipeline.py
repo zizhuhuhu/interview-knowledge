@@ -138,6 +138,7 @@ def test_upload_extract_and_review(api, monkeypatch):
         f"/api/v1/admin/documents/{document_id}", headers=headers
     ).json()
     assert detail["extractionStatus"] == "READY"
+    assert detail["segments"] == 2
     assert len(detail["knowledgeIds"]) == 2 and len(detail["relationIds"]) == 1
 
 

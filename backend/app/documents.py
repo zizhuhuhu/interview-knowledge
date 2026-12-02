@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import delete, func, select
+from sqlalchemy.orm import defer
 
 from app.auth import Admin, require_admin
 from app.catalog import PageNumber, PageSize, Search
@@ -47,7 +48,7 @@ def document_view(document: Document) -> DocumentView:
         status=document.status,
         stage=document.stage,
         progress=document.progress,
-        segments=len(document.segments),
+        segments=document.segment_count,
         created_at=document.created_at.isoformat() + "Z",
         error=document.error,
         knowledge_ids=document.knowledge_ids,
@@ -59,10 +60,15 @@ def document_view(document: Document) -> DocumentView:
     )
 
 
-def get_document(db, resource_id: str, *, lock=False) -> Document:
+def get_document(
+    db, resource_id: str, *, lock: bool = False, full: bool = False
+) -> Document:
     query = select(Document).where(
         Document.id == resource_id, Document.deleted_at.is_(None)
     )
+    if not full:
+        # The segments payload can be hundreds of KB; never load it by default.
+        query = query.options(defer(Document.segments))
     if lock:
         query = query.with_for_update()
     document = db.scalar(query)
@@ -108,6 +114,7 @@ def list_documents(
     rows = db.scalars(
         select(Document)
         .where(*filters)
+        .options(defer(Document.segments))
         .order_by(Document.created_at.desc(), Document.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
@@ -213,7 +220,7 @@ class SegmentPage(Schema):
 def document_segments(
     resource_id: str, db: Db, page: PageNumber = 1, page_size: PageSize = 20
 ) -> SegmentPage:
-    segments = get_document(db, resource_id).segments
+    segments = get_document(db, resource_id, full=True).segments
     return SegmentPage(
         items=segments[(page - 1) * page_size : page * page_size],
         total=len(segments),
