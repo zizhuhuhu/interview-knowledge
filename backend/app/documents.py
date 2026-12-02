@@ -2,18 +2,24 @@ import hashlib
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
-import zipfile
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.auth import Admin, require_admin
 from app.catalog import PageNumber, PageSize, Search
 from app.dependencies import Db
 from app.errors import AppError
-from app.models import AuditLog, Document, ParseTask, utcnow
+from app.extractors import (
+    SUPPORTED_SUFFIXES,
+    ExtractionError,
+    label_for,
+    validate_container,
+)
+from app.models import AuditLog, Document, KnowledgeCandidate, ParseTask, utcnow
 from app.schemas import DocumentView, Page, Schema, TaskView
+from app.tasks import enqueue
 
 router = APIRouter(
     prefix="/api/v1/admin/documents",
@@ -21,6 +27,7 @@ router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 MAX_FILE_SIZE = 20 * 1024 * 1024
+FORMAT_HINT = "、".join(label_for(suffix) for suffix in sorted(SUPPORTED_SUFFIXES))
 
 
 def document_view(document: Document) -> DocumentView:
@@ -32,6 +39,7 @@ def document_view(document: Document) -> DocumentView:
     return DocumentView(
         id=document.id,
         name=document.name,
+        type=label_for(Path(document.original_name).suffix.lower()),
         size=size,
         byte_size=document.byte_size,
         scope=document.scope,
@@ -44,6 +52,8 @@ def document_view(document: Document) -> DocumentView:
         error=document.error,
         knowledge_ids=document.knowledge_ids,
         relation_ids=document.relation_ids,
+        extraction_status=document.extraction_status,
+        extraction_error=document.extraction_error,
     )
 
 
@@ -67,46 +77,16 @@ def safe_path(request: Request, key: str) -> Path:
     return path
 
 
-def validate_container(path: Path, suffix: str) -> None:
-    if suffix == ".pdf":
-        with path.open("rb") as stream:
-            if not stream.read(1024).lstrip().startswith(b"%PDF-"):
-                raise AppError(422, "INVALID_FILE", "文件内容不是有效的 PDF")
-    else:
-        try:
-            with zipfile.ZipFile(path) as archive:
-                info = archive.infolist()
-                if (
-                    len(info) > 2000
-                    or sum(item.file_size for item in info) > 50 * 1024 * 1024
-                ):
-                    raise AppError(422, "DOCUMENT_TOO_COMPLEX", "文档解压内容超过限制")
-                if (
-                    "word/document.xml" not in archive.namelist()
-                    or "[Content_Types].xml" not in archive.namelist()
-                ):
-                    raise AppError(422, "INVALID_FILE", "文件内容不是有效的 DOCX")
-        except zipfile.BadZipFile as exc:
-            raise AppError(422, "INVALID_FILE", "DOCX 文件已损坏") from exc
-
-
-def enqueue(db, document: Document) -> ParseTask:
-    existing = db.scalar(
-        select(ParseTask)
-        .where(
-            ParseTask.document_id == document.id,
-            ParseTask.status.in_(["QUEUED", "RUNNING"]),
+def reset_extraction(db, document: Document) -> None:
+    """New text invalidates unreviewed candidates from the previous parse."""
+    db.execute(
+        delete(KnowledgeCandidate).where(
+            KnowledgeCandidate.document_id == document.id,
+            KnowledgeCandidate.status.in_(["PENDING", "SKIPPED"]),
         )
-        .with_for_update()
     )
-    if existing:
-        return existing
-    task = ParseTask(document_id=document.id)
-    db.add(task)
-    document.status, document.stage, document.error = "QUEUED", "等待提取正文", None
-    document.progress, document.updated_at = 0, utcnow()
-    db.flush()
-    return task
+    document.extraction_status, document.extraction_error = "NOT_RUN", None
+    document.extracted_at = None
 
 
 @router.get("")
@@ -155,8 +135,14 @@ def upload_document(
 ) -> DocumentView:
     original_name = (file.filename or "").replace("\\", "/").split("/")[-1]
     suffix = Path(original_name).suffix.lower()
-    if suffix not in {".pdf", ".docx"} or not original_name or len(original_name) > 200:
-        raise AppError(422, "FILE_TYPE_UNSUPPORTED", "请选择 PDF 或 DOCX 文件")
+    if suffix == ".doc":
+        raise AppError(422, "FILE_TYPE_UNSUPPORTED", "旧版 DOC 请另存为 DOCX 后上传")
+    if (
+        suffix not in SUPPORTED_SUFFIXES
+        or not original_name
+        or len(original_name) > 200
+    ):
+        raise AppError(422, "FILE_TYPE_UNSUPPORTED", f"支持的格式：{FORMAT_HINT}")
     identifier = str(uuid4())
     path = safe_path(request, identifier + suffix)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -171,7 +157,10 @@ def upload_document(
                 digest.update(chunk)
         if count == 0:
             raise AppError(422, "EMPTY_FILE", "文件为空")
-        validate_container(path, suffix)
+        try:
+            validate_container(path, suffix)
+        except ExtractionError as exc:
+            raise AppError(422, "INVALID_FILE", str(exc)) from exc
         title = name.strip() or original_name
         if not Path(title).suffix:
             title += suffix
@@ -245,6 +234,7 @@ def download_document(resource_id: str, request: Request, db: Db) -> FileRespons
 @router.post("/{resource_id}/parse", status_code=202)
 def parse_document(resource_id: str, db: Db, actor: Admin) -> TaskView:
     document = get_document(db, resource_id, lock=True)
+    reset_extraction(db, document)
     task = enqueue(db, document)
     db.add(
         AuditLog(
@@ -258,6 +248,34 @@ def parse_document(resource_id: str, db: Db, actor: Admin) -> TaskView:
         status=task.status,
         attempts=task.attempts,
         error=task.error,
+        kind=task.kind,
+    )
+
+
+@router.post("/{resource_id}/extract", status_code=202)
+def extract_document(
+    resource_id: str, request: Request, db: Db, actor: Admin
+) -> TaskView:
+    """Queue model extraction. Never writes the graph by itself."""
+    if not request.app.state.settings.llm_configured:
+        raise AppError(503, "MODEL_NOT_CONFIGURED", "未配置模型服务，无法抽取知识")
+    document = get_document(db, resource_id, lock=True)
+    if document.status != "TEXT_READY":
+        raise AppError(409, "DOCUMENT_NOT_READY", "请等待正文提取完成后再抽取知识")
+    task = enqueue(db, document, "EXTRACT")
+    db.add(
+        AuditLog(
+            actor_id=actor.user.id, action="document.extract", resource_id=resource_id
+        )
+    )
+    db.commit()
+    return TaskView(
+        id=task.id,
+        document_id=task.document_id,
+        status=task.status,
+        attempts=task.attempts,
+        error=task.error,
+        kind=task.kind,
     )
 
 

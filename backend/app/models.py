@@ -57,6 +57,12 @@ class Document(Base):
     segments: Mapped[list] = mapped_column(JSON, default=list)
     knowledge_ids: Mapped[list] = mapped_column(JSON, default=list)
     relation_ids: Mapped[list] = mapped_column(JSON, default=list)
+    extraction_status: Mapped[str] = mapped_column(
+        String(30), default="NOT_RUN", index=True
+    )
+    extraction_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extracted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     uploaded_by: Mapped[str] = mapped_column(ForeignKey("admin_users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -67,6 +73,7 @@ class ParseTask(Base):
     __tablename__ = "parse_tasks"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20), default="TEXT", index=True)
     status: Mapped[str] = mapped_column(String(30), default="QUEUED", index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     lease_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -82,3 +89,21 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(100))
     resource_id: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class KnowledgeCandidate(Base):
+    """Model output stays a candidate: only an explicit approval writes the graph."""
+
+    __tablename__ = "knowledge_candidates"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(200))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    evidence: Mapped[list] = mapped_column(JSON, default=list)
+    matched_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="PENDING", index=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_knowledge_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

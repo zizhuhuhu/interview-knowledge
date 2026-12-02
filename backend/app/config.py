@@ -39,6 +39,23 @@ class Settings(BaseSettings):
     request_temp_dir: Path = PROJECT_DIR / ".cache" / "http-upload"
     worker_enabled: bool = True
 
+    # OpenAI-compatible chat endpoint. Extraction stays off until all three are set.
+    llm_base_url: str = ""
+    llm_api_key: SecretStr = Field(default="", repr=False)
+    llm_model: str = ""
+    llm_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    llm_max_segments: int = Field(default=60, ge=1, le=400)
+    llm_max_concepts: int = Field(default=60, ge=1, le=300)
+    llm_json_mode: bool = True
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(
+            self.llm_base_url.strip()
+            and self.llm_api_key.get_secret_value().strip()
+            and self.llm_model.strip()
+        )
+
     @property
     def mysql_url(self) -> URL:
         # URL.create handles special characters without manual string escaping.

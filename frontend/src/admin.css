@@ -1706,3 +1706,23 @@ summary {
 .login-submit { width:100%; margin-top:var(--s6); }
 .login-error { color:var(--error); font-size:var(--fs-sm); margin-top:var(--s4); }
 .workspace-loading { padding:var(--s16); text-align:center; color:var(--muted); }
+
+/* Model candidates: evidence first, every decision stays explicit. */
+.candidate-panel { margin-top:var(--s6); border-top:1px solid var(--rule); padding-top:var(--s4); }
+.candidate-count { font:var(--fs-xs) var(--font-mono); color:var(--muted); }
+.candidate-error { font-size:var(--fs-xs); color:var(--error); background:var(--error-bg); padding:var(--s2) var(--s3); border-radius:var(--radius-sm); margin-bottom:var(--s3); }
+.candidate-actions { display:flex; align-items:center; justify-content:space-between; gap:var(--s3); margin-bottom:var(--s4); }
+.candidate-group { margin-bottom:var(--s4); }
+.candidate-group h4 { display:flex; align-items:center; gap:var(--s2); font-size:var(--fs-xs); font-weight:600; color:var(--muted); margin-bottom:var(--s2); }
+.candidate-group h4 span { font:10px var(--font-mono); color:var(--control); }
+.candidate-entry { border-top:1px solid var(--rule); padding-block:var(--s3); }
+.candidate-head { display:flex; align-items:center; gap:var(--s2); font-size:var(--fs-sm); }
+.candidate-head strong { font-weight:600; overflow-wrap:anywhere; }
+.candidate-flag { margin-left:auto; flex:none; font:10px var(--font-mono); color:var(--muted); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 var(--s1); }
+.candidate-flag.known { color:var(--graph-blue); border-color:var(--graph-blue); background:var(--graph-blue-bg); }
+.candidate-summary { font-size:var(--fs-xs); color:var(--muted); line-height:1.6; margin-top:var(--s1); }
+.candidate-quote { font-size:var(--fs-xs); color:var(--muted); border-left:2px solid var(--border); padding-left:var(--s2); margin:var(--s2) 0; line-height:1.7; }
+.candidate-quote small { display:block; font:10px var(--font-mono); color:var(--control); }
+.candidate-row-actions { display:flex; gap:var(--s3); }
+.text-button.muted { color:var(--muted); }
+.upload-limit { font-size:var(--fs-xs); color:var(--muted); }

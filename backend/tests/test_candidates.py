@@ -1,0 +1,201 @@
+"""Review flow: candidates reach Neo4j only through explicit approval."""
+
+from app.models import Document, KnowledgeCandidate
+from conftest import login
+
+SEGMENTS = [
+    {"index": 1, "locator": "第 1 行", "text": "HashMap 基于哈希表实现。"},
+    {
+        "index": 2,
+        "locator": "第 5 行",
+        "text": "ConcurrentHashMap 通过分段锁提升并发性能。",
+    },
+]
+
+
+class FakeGraph:
+    """Stands in for Neo4j so review logic is tested without a live database."""
+
+    def __init__(self):
+        self.sources = {}
+        self.knowledge = {}
+        self.relations = {}
+
+    def match_knowledge(self, names):
+        found = {}
+        for identifier, payload in self.knowledge.items():
+            keys = {payload.name.lower(), payload.semantic_key.lower()}
+            keys |= {alias.strip().lower() for alias in payload.aliases.split(",")}
+            for key in keys:
+                if key in names:
+                    found.setdefault(key, identifier)
+        return found
+
+    def save_source(self, resource_id, payload, actor, create):
+        self.sources[resource_id] = payload
+        return payload
+
+    def save_knowledge(self, resource_id, payload, actor, create):
+        self.knowledge[resource_id] = payload
+        return payload
+
+    def save_relation(self, resource_id, payload, actor, create):
+        assert payload.from_id in self.knowledge, "relation endpoint must exist"
+        assert payload.to in self.knowledge, "relation endpoint must exist"
+        self.relations[resource_id] = payload
+        return payload
+
+
+def seed(db, *, relation_endpoint: str = "ConcurrentHashMap"):
+    with db.session_factory() as session:
+        session.add(
+            Document(
+                id="doc-1",
+                name="并发笔记.md",
+                original_name="并发笔记.md",
+                scope="Java",
+                description="",
+                object_key="doc-1.md",
+                byte_size=120,
+                sha256="0" * 64,
+                status="TEXT_READY",
+                stage="正文已提取",
+                progress=100,
+                segments=SEGMENTS,
+                uploaded_by="test-admin",
+                extraction_status="READY",
+            )
+        )
+        session.add_all(
+            [
+                KnowledgeCandidate(
+                    id="c-1",
+                    document_id="doc-1",
+                    kind="CONCEPT",
+                    name="HashMap",
+                    payload={
+                        "name": "HashMap",
+                        "aliases": "",
+                        "semanticKey": "java:hashmap",
+                        "summary": "基于哈希表的映射实现",
+                        "topic": "集合",
+                    },
+                    evidence=SEGMENTS[:1],
+                    status="PENDING",
+                ),
+                KnowledgeCandidate(
+                    id="c-2",
+                    document_id="doc-1",
+                    kind="CONCEPT",
+                    name="ConcurrentHashMap",
+                    payload={
+                        "name": "ConcurrentHashMap",
+                        "aliases": "",
+                        "semanticKey": "java:concurrenthashmap",
+                        "summary": "并发安全的映射实现",
+                        "topic": "集合",
+                    },
+                    evidence=SEGMENTS[1:],
+                    status="PENDING",
+                ),
+                KnowledgeCandidate(
+                    id="c-3",
+                    document_id="doc-1",
+                    kind="RELATION",
+                    name="HashMap → ConcurrentHashMap",
+                    payload={
+                        "from": "HashMap",
+                        "to": relation_endpoint,
+                        "type": "CONTRASTS_WITH",
+                        "explanation": "并发语义不同",
+                    },
+                    evidence=SEGMENTS[1:],
+                    status="PENDING",
+                ),
+            ]
+        )
+        session.commit()
+
+
+def test_bulk_approval_creates_graph_entries_in_order(api):
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db)
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={"publish": True},
+        headers=headers,
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["approved"] == 3, result.text
+    assert result.json()["blocked"] == []
+
+    assert len(graph.knowledge) == 2
+    assert len(graph.relations) == 1
+    assert graph.sources, "approved knowledge must cite a document source"
+    assert all(item.status == "PUBLISHED" for item in graph.knowledge.values())
+
+    detail = client.get("/api/v1/admin/documents/doc-1", headers=headers).json()
+    assert len(detail["knowledgeIds"]) == 2
+    assert len(detail["relationIds"]) == 1
+
+
+def test_relation_without_endpoint_is_blocked(api):
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db, relation_endpoint="Redis")
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={},
+        headers=headers,
+    )
+    assert result.status_code == 200
+    assert result.json()["approved"] == 2
+    blocked = result.json()["blocked"]
+    assert len(blocked) == 1 and "Redis" in blocked[0]["message"]
+    assert not graph.relations
+
+
+def test_rejected_candidate_cannot_be_approved(api):
+    client, db, _ = api
+    headers = login(client)
+    client.app.state.graph = FakeGraph()
+    seed(db)
+
+    assert (
+        client.post(
+            "/api/v1/admin/candidates/c-1/reject",
+            json={"reason": "不是面试重点"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    response = client.post(
+        "/api/v1/admin/candidates/c-1/approve", json={}, headers=headers
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "CANDIDATE_REJECTED"
+
+
+def test_candidate_list_exposes_evidence(api):
+    client, db, _ = api
+    headers = login(client)
+    client.app.state.graph = FakeGraph()
+    seed(db)
+
+    page = client.get(
+        "/api/v1/admin/documents/doc-1/candidates", headers=headers
+    ).json()
+    assert page["total"] == 3
+    concepts = {
+        item["name"]: item for item in page["items"] if item["kind"] == "CONCEPT"
+    }
+    assert concepts["HashMap"]["evidence"][0]["locator"] == "第 1 行"
+    assert concepts["HashMap"]["status"] == "PENDING"
+    assert concepts["HashMap"]["matched"] is False

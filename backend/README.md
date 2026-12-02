@@ -1,6 +1,8 @@
 # 知序管理端 API
 
-FastAPI + SQLAlchemy/Alembic + MySQL + Neo4j。账号、JWT 撤销记录与文档数据保存到 MySQL，知识、关系、来源保存到 Neo4j。当前没有公开注册。
+FastAPI + SQLAlchemy/Alembic + MySQL + Neo4j。账号、JWT 撤销记录、文档与知识候选保存到 MySQL，知识、关系、来源保存到 Neo4j。当前没有公开注册。
+
+文档支持 PDF、DOCX、PPTX、XLSX、TXT、Markdown、CSV、TSV、JSON、HTML/XML、RTF、YAML、LOG 共十三类格式；正文提取后可由大语言模型抽取知识候选，候选必须经管理员确认才会写入公共图谱。
 
 在项目根目录依次运行：
 
@@ -29,10 +31,16 @@ docker compose up -d --wait
 | --- | --- |
 | app/main.py | 应用工厂、资源生命周期、健康检查 |
 | app/auth.py | 密码哈希、登录、角色、JWT 凭证、CSRF、登录限流 |
-| app/models.py | MySQL ORM 模型 |
+| app/models.py | MySQL ORM 模型（含知识候选） |
 | app/catalog.py / app/graph.py | API 契约与 Neo4j 事务 |
+| app/extractors.py | 多格式正文提取、容器校验、编码识别 |
+| app/llm.py | OpenAI 兼容客户端与 JSON 解析 |
+| app/extraction.py | 提示词、证据校验、候选归一化与落库 |
+| app/review.py | 候选审批，唯一写入公共图谱的路径 |
+| app/candidates.py | 候选查询、确认、驳回接口 |
+| app/tasks.py | 文本/模型两类持久任务的入队 |
 | app/documents.py | 文件校验、存储、文档管理、任务请求 |
-| app/worker.py | 持久队列与真实正文提取 |
+| app/worker.py | 持久队列、正文提取与模型抽取执行 |
 | app/errors.py | 错误封装、请求编号和敏感输入脱敏 |
 | migrations/versions | 数据库版本迁移 |
 
@@ -46,6 +54,8 @@ docker compose up -d --wait
 | 来源 | GET/POST /api/v1/admin/sources，GET/PUT/DELETE /sources/{id} |
 | 文档 | GET/POST /api/v1/admin/documents，GET/DELETE /documents/{id} |
 | 文档原文/任务 | GET /documents/{id}/file、GET /segments、GET /tasks、POST /parse，均接在文档 id 路径之后 |
+| 知识抽取 | POST /documents/{id}/extract，GET /documents/{id}/candidates |
+| 候选确认 | POST /candidates/{id}/approve、POST /candidates/{id}/reject、POST /documents/{id}/candidates/approve |
 | 知识空间 | 组合知识、关系和文档列表数据 |
 | 系统 | GET /api/health；兼容 GET /health、GET /health/live |
 
@@ -61,28 +71,51 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 
 客户端必须处理 401、403、409、413、422、429、503。登录返回 `accessToken`、`tokenType=bearer`、`expiresIn`；所有管理请求携带 `Authorization: Bearer <JWT>`。JWT 固定 HS256 并验证签名、到期时间、签发者、受众和用户 token_version；退出后记录当前 jti 撤销，改密后所有旧 JWT 失效。Swagger 的 Authorize 使用 Bearer JWT。不接受旧 Cookie。前端在内存及当前标签页 sessionStorage 保存 JWT，下载原文也发送 Bearer 头。
 
-## 文档状态
+## 文档格式与状态
 
-`QUEUED → RUNNING → TEXT_READY` 或 `FAILED`。
+| 格式 | 解析器 | 位置标识 |
+| --- | --- | --- |
+| PDF | pypdf | 第 N 页 |
+| DOCX | python-docx | 第 N 段 / 表格 N |
+| PPTX | python-pptx | 第 N 页幻灯片 |
+| XLSX | openpyxl | 工作表名 + 起始行 |
+| TXT / MD / LOG / YAML | 内置文本读取 | 起始行号 |
+| CSV / TSV | csv | 起始行 |
+| JSON | json | 整体 |
+| HTML / XML | BeautifulSoup | 第 N 个段落 |
+| RTF | striprtf | 起始行号 |
 
-上传保存原文件并自动排队。支持可提取正文的 PDF/DOCX，单文件 20 MB、PDF 最多 500 页、正文最多 300000 字符。DOCX 限制解压规模；不支持 OCR 和加密 PDF。`TEXT_READY` 只表示正文与定位片段已保存。**本次未接入模型知识抽取和自动图谱写入，不会自动创建知识或关系。**
+文本格式按 UTF-8 优先、失败后在检测编码与 GB18030 之间选择中文占比最高者。上传统一限制 20 MB、正文 30 万字符、单文档 4000 片段；PDF 最多 500 页；ZIP 容器最多 3000 条目、解压不超过 80 MB。旧版 DOC 不做解析，提示另存为 DOCX。
 
-原文件在根目录 data/uploads，HTTP 临时上传文件在 .cache/http-upload。软删除隐藏文档，保留原文件；运行中的任务不能删除。
+正文状态：`QUEUED → RUNNING → TEXT_READY` 或 `FAILED`。
+抽取状态：`NOT_RUN → QUEUED → RUNNING → READY`，异常为 `FAILED`，未配置模型为 `UNAVAILABLE`。
+
+上传保存原文件并自动排队。原文件在根目录 data/uploads，HTTP 临时上传文件在 .cache/http-upload。软删除隐藏文档，保留原文件；运行中的任务不能删除。重新解析会清除未确认候选，已确认或已驳回的保留。
 
 开发默认启动单个内置 Worker。独立 Worker 模式在根目录 .env 设置 `WORKER_ENABLED=false`，重启 API 后在 backend 目录运行 `python -m app.worker`。队列使用 MySQL 行锁和 5 分钟租约，最多自动恢复 3 次中断；任务异常后可手动重新解析。
 
+## 模型知识抽取
+
+配置 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 三项后，正文就绪会自动排队抽取；未配置时文档标记"未配置模型"，不产生候选。
+
+抽取把正文片段编号后送入模型，要求返回概念与关系的 JSON。写库前逐条校验：概念名与别名必须出现在原文，引文必须能在某个片段中逐字找到，关系类型限定 IS_A/PART_OF/USES/REQUIRES/CONTRASTS_WITH，端点必须是本轮候选或图谱已有节点。不满足的条目直接丢弃。
+
+候选保存在 MySQL `knowledge_candidates`，带原文引文、片段位置和命中的已有节点。管理员在文档检查器中逐条或批量确认；确认概念时按需创建文档对应的来源节点，确认关系要求两端知识已存在，否则返回 409 并提示缺失的端点。模型不会自动写入 Neo4j 的公共图谱。
+
+成本控制：单次最多 60 个片段（约 24000 字符）与 60 个概念，超出截断。
+
 ## 配置与测试
 
-根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`。当前服务只监听本机。
+根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_JSON_MODE`。当前服务只监听本机。
 
 ```powershell
-# backend 目录，17 项检查，图谱用例只创建并清理本次随机测试资源
+# backend 目录，34 项检查；图谱用例只创建并清理本次随机测试资源
 $env:RUN_GRAPH_TESTS='1'
 .\.venv\Scripts\python.exe -m pytest -q --basetemp 'D:\Projects\interview-knowledge\.cache\pytest-admin'
 .\.venv\Scripts\python.exe -m ruff check app tests --select F
 .\.venv\Scripts\python.exe -m ruff format --check app tests migrations
 ```
 
-不设置 RUN_GRAPH_TESTS 时跳过真实 Neo4j 集成用例，其余用例使用独立 SQLite。不要把测试库当作实际业务持久层。
+不设置 RUN_GRAPH_TESTS 时跳过真实 Neo4j 集成用例，其余用例使用独立 SQLite。模型抽取用例使用注入的假客户端，不需要真实模型额度。不要把测试库当作实际业务持久层。
 
-OpenAPI 快照在 `../docs/openapi.json`，运行时 `/openapi.json` 为最新契约。架构与取舍见 `../docs/adr/001-admin-service.md`。
+OpenAPI 快照在 `../docs/openapi.json`，运行时 `/openapi.json` 为最新契约。架构与取舍见 `../docs/adr/001-admin-service.md` 与 `../docs/adr/003-model-extraction.md`。

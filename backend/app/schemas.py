@@ -101,6 +101,8 @@ class DocumentView(Schema):
     error: str | None
     knowledge_ids: list[str]
     relation_ids: list[str]
+    extraction_status: str = "NOT_RUN"
+    extraction_error: str | None = None
 
 
 class TaskView(Schema):
@@ -109,3 +111,4 @@ class TaskView(Schema):
     status: str
     attempts: int
     error: str | None
+    kind: str = "TEXT"

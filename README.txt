@@ -66,3 +66,8 @@ https://docs.docker.com/compose/how-tos/use-secrets/
 管理端服务已接入：账号初始化运行 .\init-admin.ps1；后端运行 .\start-backend.ps1 -Reload；前端运行 .\start-frontend.ps1。
 登录 http://127.0.0.1:5173/login。初始凭据在 .secrets/admin-initial.txt。
 服务/API/任务说明见 backend/README.md，OpenAPI 见 http://127.0.0.1:8000/docs。
+
+文档上传支持 PDF、DOCX、PPTX、XLSX、TXT、Markdown、CSV、TSV、JSON、HTML/XML、RTF、YAML、LOG，单个文件最大 20 MB。
+模型抽取：在根目录 .env 增加 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL 后重启后端，正文就绪会自动生成知识候选；
+候选需在文档检查器确认后才写入图谱，未确认不进入知识目录。未配置模型时正文提取照常可用。
+模型接口需为 OpenAI 兼容的 /chat/completions 形态，示例配置见 .env.example。

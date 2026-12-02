@@ -1,0 +1,133 @@
+"""End-to-end pipeline inside the test client: upload, extract text, model, review."""
+
+from pydantic import SecretStr
+
+from app.models import Document
+from app.worker import TextWorker
+from conftest import login
+from test_candidates import FakeGraph
+
+MARKDOWN = """## 并发
+
+AQS 是同步器基础，Condition 依赖 AQS 实现队列等待。
+"""
+
+MODEL_REPLY = {
+    "concepts": [
+        {
+            "name": "AQS",
+            "aliases": "AbstractQueuedSynchronizer",
+            "semanticKey": "java:aqs",
+            "summary": "同步器框架基础",
+            "topic": "并发",
+            "quote": "AQS 是同步器基础",
+            "segment": 1,
+        },
+        {
+            "name": "Condition",
+            "aliases": "",
+            "semanticKey": "java:condition",
+            "summary": "基于 AQS 的等待队列",
+            "topic": "并发",
+            "quote": "Condition 依赖 AQS 实现队列等待",
+            "segment": 1,
+        },
+    ],
+    "relations": [
+        {
+            "from": "Condition",
+            "to": "AQS",
+            "type": "USES",
+            "explanation": "Condition 基于 AQS 实现等待队列",
+            "quote": "Condition 依赖 AQS 实现队列等待",
+            "segment": 1,
+        }
+    ],
+}
+
+
+class FakeModel:
+    def __init__(self, settings):
+        self.settings = settings
+
+    def complete_json(self, system, user):
+        assert "正文片段" in user and "AQS" in user
+        return MODEL_REPLY
+
+
+def test_upload_extract_and_review(api, monkeypatch):
+    client, db, settings = api
+    headers = login(client)
+    settings.llm_base_url = "http://model.test/v1"
+    settings.llm_api_key = SecretStr("stub")
+    settings.llm_model = "stub"
+    monkeypatch.setattr("app.worker.ChatModel", FakeModel)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+
+    uploaded = client.post(
+        "/api/v1/admin/documents",
+        files={"file": ("concurrency.md", MARKDOWN.encode())},
+        data={"name": "并发基础", "scope": "Java"},
+        headers=headers,
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["id"]
+
+    worker = TextWorker(db, settings, graph)
+    assert worker.process_once()  # TEXT
+    assert worker.process_once()  # EXTRACT queued by the previous step
+
+    with db.session_factory() as session:
+        document = session.get(Document, document_id)
+        assert document.status == "TEXT_READY"
+        assert document.extraction_status == "READY"
+        assert len(document.segments) == 2  # heading block + paragraph
+
+    pending = client.get(
+        f"/api/v1/admin/documents/{document_id}/candidates", headers=headers
+    ).json()
+    assert pending["total"] == 3
+    assert {item["name"] for item in pending["items"]} == {
+        "AQS",
+        "Condition",
+        "Condition → AQS",
+    }
+
+    result = client.post(
+        f"/api/v1/admin/documents/{document_id}/candidates/approve",
+        json={"publish": True},
+        headers=headers,
+    )
+    assert result.json()["approved"] == 3, result.text
+    assert len(graph.knowledge) == 2 and len(graph.relations) == 1
+
+    detail = client.get(
+        f"/api/v1/admin/documents/{document_id}", headers=headers
+    ).json()
+    assert detail["extractionStatus"] == "READY"
+    assert len(detail["knowledgeIds"]) == 2 and len(detail["relationIds"]) == 1
+
+
+def test_extraction_is_skipped_without_model_config(api, monkeypatch):
+    client, db, settings = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+
+    uploaded = client.post(
+        "/api/v1/admin/documents",
+        files={"file": ("notes.txt", "Redis 支持持久化。".encode())},
+        headers=headers,
+    )
+    assert TextWorker(db, settings, graph).process_once()
+
+    with db.session_factory() as session:
+        document = session.get(Document, uploaded.json()["id"])
+        assert document.extraction_status == "UNAVAILABLE"
+
+    response = client.post(
+        f"/api/v1/admin/documents/{uploaded.json()['id']}/extract", headers=headers
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "MODEL_NOT_CONFIGURED"

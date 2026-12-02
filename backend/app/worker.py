@@ -1,69 +1,29 @@
-"""Durable text-extraction queue. Does not pretend text extraction is graph ingestion."""
+"""Durable document queue: body extraction, then model candidate extraction.
+
+Text extraction and knowledge extraction are separate tasks because they fail for
+different reasons and cost different amounts. Text readiness is never presented as
+knowledge ingestion: only reviewed candidates reach the public graph.
+"""
 
 import logging
 import threading
 from datetime import timedelta
-from pathlib import Path
 
-from docx import Document as DocxDocument
-from pypdf import PdfReader
 from sqlalchemy import or_, select
 
+from app.extraction import extract, store_candidates
+from app.extractors import ExtractionError, extract_text
+from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import Document, ParseTask, utcnow
+from app.tasks import enqueue
 
 logger = logging.getLogger(__name__)
 
 
-class ExtractionError(ValueError):
-    """Only explicitly authored, user-safe parser errors are exposed."""
-
-
-def extract_text(path: Path) -> list[dict]:
-    sections = []
-    if path.suffix == ".pdf":
-        reader = PdfReader(path)
-        if reader.is_encrypted:
-            raise ExtractionError("加密 PDF 暂不支持，请先解密")
-        if len(reader.pages) > 500:
-            raise ExtractionError("PDF 不能超过 500 页")
-        for index, page in enumerate(reader.pages):
-            sections.append((f"第 {index + 1} 页", page.extract_text() or ""))
-    else:
-        document = DocxDocument(path)
-        for index, paragraph in enumerate(document.paragraphs):
-            sections.append((f"第 {index + 1} 段", paragraph.text))
-        for index, table in enumerate(document.tables):
-            sections.append(
-                (
-                    f"表格 {index + 1}",
-                    "\n".join(
-                        " | ".join(cell.text for cell in row.cells)
-                        for row in table.rows
-                    ),
-                )
-            )
-    result, count = [], 0
-    for locator, text in sections:
-        text = text.strip()
-        count += len(text)
-        if count > 300000:
-            raise ExtractionError("正文过长，请拆分文档后上传")
-        for start in range(0, len(text), 1500):
-            result.append(
-                {
-                    "index": len(result) + 1,
-                    "locator": locator,
-                    "text": text[start : start + 1500],
-                }
-            )
-    if not result:
-        raise ExtractionError("未提取到文字正文，扫描件需要 OCR 后再上传")
-    return result
-
-
 class TextWorker:
-    def __init__(self, database, settings):
+    def __init__(self, database, settings, graph=None):
         self.database, self.settings = database, settings
+        self.graph = graph
         self.stop = threading.Event()
         self.thread = threading.Thread(
             target=self.run, name="document-worker", daemon=True
@@ -98,18 +58,26 @@ class TextWorker:
                 task.status, task.finished_at = "CANCELLED", now
                 db.commit()
                 return True
-            task_id, document_id = task.id, document.id
+            task_id, document_id, kind = task.id, task.document_id, task.kind
             if task.attempts >= 3:
-                task.status, task.error, task.finished_at = (
-                    "FAILED",
-                    "任务执行多次中断，请手动重试",
-                    now,
+                message = (
+                    "任务执行多次中断，请手动重试"
+                    if kind == "TEXT"
+                    else "模型抽取多次中断，请手动重试"
                 )
-                document.status, document.error, document.stage = (
-                    "FAILED",
-                    task.error,
-                    "处理失败",
-                )
+                task.status, task.error, task.finished_at = "FAILED", message, now
+                if kind == "TEXT":
+                    document.status, document.error, document.stage = (
+                        "FAILED",
+                        message,
+                        "处理失败",
+                    )
+                else:
+                    document.extraction_status, document.extraction_error = (
+                        "FAILED",
+                        message,
+                    )
+                    document.stage = "知识抽取失败"
                 db.commit()
                 return True
             task.status, task.attempts, task.lease_until = (
@@ -118,14 +86,26 @@ class TextWorker:
                 now + timedelta(minutes=5),
             )
             claimed_attempt = task.attempts
-            document.status, document.stage, document.progress = (
-                "RUNNING",
-                "提取文字正文",
-                10,
-            )
-            key = document.object_key
+            if kind == "TEXT":
+                document.status, document.stage, document.progress = (
+                    "RUNNING",
+                    "提取文字正文",
+                    10,
+                )
+            else:
+                document.extraction_status = "RUNNING"
+                document.stage = "识别技术概念"
             db.commit()
-        error = None
+
+        if kind == "EXTRACT":
+            return self._extract(task_id, document_id, claimed_attempt)
+        return self._read(task_id, document_id, claimed_attempt)
+
+    def _read(self, task_id: str, document_id: str, claimed_attempt: int) -> bool:
+        with self.database.session_factory() as db:
+            document = db.get(Document, document_id)
+            key = document.object_key if document else ""
+        error, segments = None, []
         try:
             root = self.settings.upload_dir.resolve()
             path = (root / key).resolve()
@@ -133,22 +113,22 @@ class TextWorker:
                 raise ExtractionError("文件路径异常")
             segments = extract_text(path)
         except ExtractionError as exc:
-            error, segments = str(exc), []
+            error = str(exc)
         except Exception as exc:
             logger.warning(
                 "document extraction failed task=%s type=%s",
                 task_id,
                 type(exc).__name__,
             )
-            error, segments = "文件无法解析，请检查文件是否损坏", []
+            error = "文件无法解析，请检查文件是否损坏"
         with self.database.session_factory() as db:
             task = db.scalar(
                 select(ParseTask).where(ParseTask.id == task_id).with_for_update()
             )
             document = db.get(Document, document_id)
-            # A stale worker must not overwrite a task claimed by another worker.
             if (
-                task.status != "RUNNING"
+                task is None
+                or task.status != "RUNNING"
                 or task.attempts != claimed_attempt
                 or task.lease_until <= utcnow()
             ):
@@ -159,13 +139,102 @@ class TextWorker:
                 utcnow(),
             )
             document.status = "FAILED" if error else "TEXT_READY"
-            document.stage = "提取失败" if error else "正文已提取，待接入知识抽取"
+            document.stage = "提取失败" if error else "正文已提取"
             document.progress = 0 if error else 100
             document.error, document.segments, document.updated_at = (
                 error,
                 segments,
                 utcnow(),
             )
+            if error:
+                document.extraction_status = "NOT_RUN"
+            elif self.settings.llm_configured:
+                enqueue(db, document, "EXTRACT")
+                document.stage = "正文已提取，等待知识抽取"
+            else:
+                document.stage = "正文已提取，未配置模型服务"
+                document.extraction_status = "UNAVAILABLE"
+            db.commit()
+        return True
+
+    def _extract(self, task_id: str, document_id: str, claimed_attempt: int) -> bool:
+        with self.database.session_factory() as db:
+            document = db.get(Document, document_id)
+            if not document or not document.segments:
+                return self._finish_extraction(
+                    task_id,
+                    document_id,
+                    claimed_attempt,
+                    "正文尚未就绪，请先完成正文提取",
+                )
+            document.extraction_status = "RUNNING"
+            db.commit()
+            segments = list(document.segments)
+            name, scope = document.name, document.scope
+
+        match = self.graph.match_knowledge if self.graph else None
+        try:
+            client = ChatModel(self.settings)
+            result = extract(
+                client,
+                name,
+                scope,
+                segments,
+                match,
+                max_segments=self.settings.llm_max_segments,
+                max_concepts=self.settings.llm_max_concepts,
+            )
+        except (ModelUnavailable, ModelOutputError) as exc:
+            return self._finish_extraction(
+                task_id, document_id, claimed_attempt, str(exc)
+            )
+        except Exception as exc:
+            logger.warning(
+                "model extraction failed task=%s type=%s", task_id, type(exc).__name__
+            )
+            return self._finish_extraction(
+                task_id, document_id, claimed_attempt, "模型抽取失败，请稍后重试"
+            )
+
+        with self.database.session_factory() as db:
+            task = db.scalar(
+                select(ParseTask).where(ParseTask.id == task_id).with_for_update()
+            )
+            document = db.get(Document, document_id)
+            if (
+                task is None
+                or task.status != "RUNNING"
+                or task.attempts != claimed_attempt
+                or task.lease_until <= utcnow()
+            ):
+                return True
+            concepts, relations = store_candidates(db, document, result)
+            task.status, task.finished_at = "SUCCEEDED", utcnow()
+            document.stage = f"候选已生成（知识 {concepts} · 关系 {relations}）"
+            document.updated_at = utcnow()
+            db.commit()
+        return True
+
+    def _finish_extraction(
+        self, task_id: str, document_id: str, claimed_attempt: int, error: str
+    ) -> bool:
+        with self.database.session_factory() as db:
+            task = db.scalar(
+                select(ParseTask).where(ParseTask.id == task_id).with_for_update()
+            )
+            document = db.get(Document, document_id)
+            if (
+                task is None
+                or task.status != "RUNNING"
+                or task.attempts != claimed_attempt
+                or task.lease_until <= utcnow()
+            ):
+                return True
+            task.status, task.error, task.finished_at = "FAILED", error, utcnow()
+            document.extraction_status = "FAILED"
+            document.extraction_error = error
+            document.stage = "知识抽取失败"
+            document.updated_at = utcnow()
             db.commit()
         return True
 
@@ -182,13 +251,17 @@ class TextWorker:
 if __name__ == "__main__":
     from app.config import get_settings
     from app.db.mysql import MySQLDatabase
+    from app.db.neo4j import Neo4jDatabase
+    from app.graph import GraphRepository
 
     config = get_settings()
     database = MySQLDatabase(config)
-    worker = TextWorker(database, config)
+    neo4j = Neo4jDatabase(config)
+    worker = TextWorker(database, config, GraphRepository(neo4j))
     try:
         worker.run()
     except KeyboardInterrupt:
         pass
     finally:
+        neo4j.close()
         database.close()

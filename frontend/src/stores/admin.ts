@@ -1,11 +1,14 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { allPages, request } from '../api/client'
+import { allPages, request, type Page } from '../api/client'
 
 export interface Knowledge { id: string; name: string; semanticKey: string; aliases: string; scope: string; topic: string; summary: string; content: string; applicability: string; status: string; updatedAt: string; sourceId: string }
 export interface Relation { id: string; from: string; to: string; type: string; explanation: string; sourceId: string; applicability: string; status: string }
 export interface Source { id: string; title: string; publisher: string; type: string; url: string; locator: string; status: string }
-export interface DocumentTask { id: string; name: string; type: string; size: string; status: string; stage: string; progress: number; segments: number; createdAt: string; error?: string; local?: boolean; knowledgeIds?: string[]; relationIds?: string[] }
+export interface DocumentTask { id: string; name: string; type: string; size: string; scope: string; status: string; stage: string; progress: number; segments: number; createdAt: string; error?: string; local?: boolean; knowledgeIds?: string[]; relationIds?: string[]; extractionStatus?: string; extractionError?: string | null }
+export interface CandidateEvidence { segmentIndex: number; locator: string; quote: string }
+export interface Candidate { id: string; documentId: string; kind: string; name: string; payload: Record<string, string>; evidence: CandidateEvidence[]; status: string; matched: boolean; matchedId: string | null; reason: string | null; createdAt: string; reviewedAt: string | null }
+export interface BulkResult { approved: number; blocked: { id: string; name: string; message: string }[] }
 export interface Audit { id: string; title: string; detail: string; time: string }
 
 interface Workspace { knowledge:Knowledge[]; relations:Relation[]; sources:Source[]; documents:DocumentTask[]; audit:Audit[] }
@@ -79,7 +82,23 @@ export const useAdminStore=defineStore('admin',()=>{
   return document
  }
  async function parseDocument(id:string){await request(`/admin/documents/${id}/parse`,{method:'POST'});await refreshDocuments()}
+ async function extractDocument(id:string){await request(`/admin/documents/${id}/extract`,{method:'POST'});await refreshDocuments()}
+ async function candidates(id:string,status='PENDING'){
+  return (await request<Page<Candidate>>(`/admin/documents/${id}/candidates?status=${status}&pageSize=200`)).items
+ }
+ async function approveCandidate(id:string,publish=false){
+  const result=await request<Candidate>(`/admin/candidates/${id}/approve`,{method:'POST',body:JSON.stringify({publish})})
+  await refreshDocuments();return result
+ }
+ async function rejectCandidate(id:string,reason=''){
+  const result=await request<Candidate>(`/admin/candidates/${id}/reject`,{method:'POST',body:JSON.stringify({reason})})
+  await refreshDocuments();return result
+ }
+ async function approveAll(documentId:string,publish=false){
+  const result=await request<BulkResult>(`/admin/documents/${documentId}/candidates/approve`,{method:'POST',body:JSON.stringify({publish})})
+  await refresh();return result
+ }
  function knowledgeName(id:string){return data.value.knowledge.find(k=>k.id===id)?.name??'未关联知识'}
  function sourceName(id:string){return data.value.sources.find(s=>s.id===id)?.title??'未关联来源'}
- return {data,loading,loaded,error,storageError,published,needsSource,refresh,refreshDocuments,clear,saveKnowledge,saveSource,saveRelation,upload,parseDocument,knowledgeName,sourceName}
+ return {data,loading,loaded,error,storageError,published,needsSource,refresh,refreshDocuments,clear,saveKnowledge,saveSource,saveRelation,upload,parseDocument,extractDocument,candidates,approveCandidate,rejectCandidate,approveAll,knowledgeName,sourceName}
 })

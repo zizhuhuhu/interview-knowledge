@@ -58,6 +58,37 @@ class GraphRepository:
             id=resource_id,
         ).single()
 
+    def match_knowledge(self, names: list[str]) -> dict[str, str]:
+        """Map a lower-cased concept name to an existing Knowledge id."""
+        wanted = sorted(
+            {name.strip().lower() for name in names if name and name.strip()}
+        )
+        if not wanted:
+            return {}
+
+        def operation(tx):
+            rows = tx.run(
+                "MATCH (n:Knowledge) "
+                "WHERE toLower(n.name) IN $names "
+                "OR toLower(coalesce(n.semanticKey,'')) IN $names "
+                "OR any(alias IN split(coalesce(n.aliases,''), ',') "
+                "WHERE toLower(trim(alias)) IN $names) "
+                "RETURN n.id AS id, toLower(n.name) AS name, "
+                "toLower(coalesce(n.semanticKey,'')) AS key, "
+                "split(coalesce(n.aliases,''), ',') AS aliases",
+                names=wanted,
+            ).data()
+            found: dict[str, str] = {}
+            for row in rows:
+                keys = [row["name"], row["key"]]
+                keys += [alias.strip().lower() for alias in row["aliases"]]
+                for key in keys:
+                    if key in wanted:
+                        found.setdefault(key, row["id"])
+            return found
+
+        return self.read(operation)
+
     def get(self, label: str, resource_id: str) -> dict:
         assert label in {"Knowledge", "Source"}
 
@@ -118,7 +149,7 @@ class GraphRepository:
         data = payload.model_dump(by_alias=True)
         data.update(
             id=resource_id,
-            status="AVAILABLE" if payload.url else "MISSING",
+            status="AVAILABLE" if (payload.url or payload.locator) else "MISSING",
             updatedAt=datetime.now(timezone.utc).isoformat(),
         )
 

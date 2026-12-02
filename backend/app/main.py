@@ -10,6 +10,7 @@ from app.config import Settings, get_settings
 from app.db.mysql import MySQLDatabase
 from app.db.neo4j import Neo4jDatabase
 from app.auth import router as auth_router
+from app.candidates import router as candidates_router
 from app.catalog import router as catalog_router
 from app.documents import router as documents_router
 from app.errors import install_errors
@@ -38,7 +39,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.databases = {"mysql": mysql, "neo4j": neo4j}
                 app.state.settings = config
                 app.state.graph = GraphRepository(neo4j)
-                worker = TextWorker(mysql, config) if config.worker_enabled else None
+                worker = (
+                    TextWorker(mysql, config, app.state.graph)
+                    if config.worker_enabled
+                    else None
+                )
                 if worker:
                     worker.start()
                 try:
@@ -63,6 +68,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(catalog_router)
     app.include_router(documents_router)
+    app.include_router(candidates_router)
 
     @app.get("/api/health/live", include_in_schema=False)
     @app.get("/health/live", tags=["health"])
