@@ -1723,6 +1723,8 @@ summary {
 .candidate-score { flex:none; font:10px var(--font-mono); color:var(--muted); border:1px solid var(--border); border-radius:var(--radius-sm); padding:0 var(--s1); }
 .candidate-score.core { color:var(--accent); border-color:var(--accent); background:var(--active); }
 .candidate-core-count { margin-left:auto; font:10px var(--font-mono); color:var(--accent); }
+.candidate-flag.expanded { color:var(--warning); border-color:var(--warning); background:var(--warning-bg); }
+.candidate-hint { font-size:var(--fs-xs); color:var(--muted); line-height:1.6; margin-bottom:var(--s2); }
 .candidate-summary { font-size:var(--fs-xs); color:var(--muted); line-height:1.6; margin-top:var(--s1); }
 .candidate-quote { font-size:var(--fs-xs); color:var(--muted); border-left:2px solid var(--border); padding-left:var(--s2); margin:var(--s2) 0; line-height:1.7; }
 .candidate-quote small { display:block; font:10px var(--font-mono); color:var(--control); }

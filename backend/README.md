@@ -124,6 +124,8 @@ DeepSeek 默认开启思考模式，该模式忽略 `temperature` 且显著增�
 
 概念带 `importance`（0–1），由模型按校招面试权重判断，服务端钳制到区间内；候选列表按重要度排序，界面把 ≥0.75 标为"核心"。关系端点按**全篇概念集**校验而不是当前块，因此「X 使用 Y」写在第 3 块、Y 的定义在第 1 块时关系仍能建立；引文仍必须落在当前块内。
 
+抽取完成后做**语义扩展**：以重要度最高的若干概念为种子，逐层询问模型「这些概念与已抽取的其他概念是什么关系」，深度上限 2 层；结束后再对仍然孤立的概念做一次反向补充（让孤点去连已有节点）。扩展关系标记 `origin=EXPAND` 并记录层级，界面上与原文关系分开呈现，**批量确认不会包含它们**——这类关系依据的是概念定义而不是原文逐字陈述，必须逐条确认。
+
 超长文档按块处理：每块受 `LLM_MAX_PROMPT_CHARS`（默认 24000 字符）与 `LLM_MAX_SEGMENTS`（默认 400 段）双重约束，整篇最多 `LLM_MAX_CHUNKS` 块（默认 20）。块结果按知识名称合并，同一知识出现在多块时合并为一条候选并保留多份证据；两端分处不同块的关系不会生成。超过块数上限时只处理前面的部分，界面提示"共 X 段，本次处理前 Y 段"。中途某块失败时，已完成块的结果会保留，文档标记失败并注明第几块出错，而不是整篇作废。
 
 分块期间每个块边界会续租任务并写回进度，因此大文档不会因超过 5 分钟租约被其他 Worker 抢走。
@@ -134,7 +136,7 @@ DeepSeek 默认开启思考模式，该模式忽略 `temperature` 且显著增�
 
 ## 配置与测试
 
-根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_THINKING`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_MAX_PROMPT_CHARS`、`LLM_MAX_CHUNKS`、`LLM_MAX_TOKENS`、`LLM_JSON_MODE`。当前服务只监听本机。
+根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_THINKING`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_MAX_PROMPT_CHARS`、`LLM_MAX_CHUNKS`、`LLM_MAX_TOKENS`、`LLM_JSON_MODE`，扩展相关 `LLM_EXPANSION_ENABLED`、`LLM_EXPANSION_DEPTH`、`LLM_EXPANSION_SEEDS`、`LLM_EXPANSION_MAX_RELATIONS`、`LLM_EXPANSION_SEED_IMPORTANCE`。当前服务只监听本机。
 
 ```powershell
 # backend 目录，43 项检查；图谱用例只创建并清理本次随机测试资源

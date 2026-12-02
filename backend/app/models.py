@@ -102,6 +102,8 @@ class KnowledgeCandidate(Base):
     document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"), index=True)
     kind: Mapped[str] = mapped_column(String(20))
     name: Mapped[str] = mapped_column(String(200))
+    origin: Mapped[str] = mapped_column(String(20), default="EXTRACT")
+    level: Mapped[int] = mapped_column(Integer, default=0)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     evidence: Mapped[list] = mapped_column(JSON, default=list)
     importance: Mapped[float] = mapped_column(Float, default=0.0)

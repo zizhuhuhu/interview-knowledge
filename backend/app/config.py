@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     llm_max_chunks: int = Field(default=20, ge=1, le=200)
     llm_max_tokens: int = Field(default=16_384, ge=256, le=131072)
     llm_json_mode: bool = True
+    # Semantic expansion from core concepts. Relations produced here are inferred
+    # from concept definitions rather than quoted from a sentence, so they are
+    # stored with origin=EXPAND and confirmed one by one.
+    llm_expansion_enabled: bool = True
+    llm_expansion_depth: int = Field(default=2, ge=1, le=3)
+    llm_expansion_seeds: int = Field(default=20, ge=1, le=100)
+    llm_expansion_max_relations: int = Field(default=80, ge=1, le=300)
+    llm_expansion_seed_importance: float = Field(default=0.75, ge=0, le=1)
     # DeepSeek defaults to thinking and ignores temperature there. "auto" omits the
     # field so other providers are not sent an unknown parameter.
     llm_thinking: str = "auto"

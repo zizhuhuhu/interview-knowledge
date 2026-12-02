@@ -32,6 +32,8 @@ class CandidateView(Schema):
     payload: dict
     evidence: list[dict]
     importance: float
+    origin: str = "EXTRACT"
+    level: int = 0
     status: str
     matched: bool
     matched_id: str | None
@@ -50,6 +52,7 @@ class RejectInput(Schema):
 
 class BulkResult(Schema):
     approved: int
+    skipped: int = 0
     blocked: list[dict] = Field(default_factory=list)
 
 
@@ -69,6 +72,8 @@ def candidate_view(candidate: KnowledgeCandidate) -> CandidateView:
         payload=candidate.payload or {},
         evidence=candidate.evidence or [],
         importance=candidate.importance or 0.0,
+        origin=candidate.origin or "EXTRACT",
+        level=candidate.level or 0,
         status=candidate.status,
         matched=bool(candidate.matched_id or candidate.created_knowledge_id),
         matched_id=candidate.matched_id or candidate.created_knowledge_id,
@@ -189,13 +194,28 @@ def approve_all(
     repo: Graph,
     actor: Admin,
 ) -> BulkResult:
-    """Approve every pending concept first, then the relations they unlock."""
+    """Approve every pending concept and text-backed relation in one go.
+
+    Semantic expansion relations are deliberately skipped: they are inferred from
+    definitions rather than quoted from a sentence, so each one needs its own
+    decision.
+    """
     document = load_document(db, document_id)
+    skipped = db.scalar(
+        select(func.count())
+        .select_from(KnowledgeCandidate)
+        .where(
+            KnowledgeCandidate.document_id == document_id,
+            KnowledgeCandidate.status == "PENDING",
+            KnowledgeCandidate.origin == "EXPAND",
+        )
+    )
     pending = db.scalars(
         select(KnowledgeCandidate)
         .where(
             KnowledgeCandidate.document_id == document_id,
             KnowledgeCandidate.status == "PENDING",
+            KnowledgeCandidate.origin != "EXPAND",
         )
         .order_by(
             KnowledgeCandidate.kind,
@@ -223,4 +243,4 @@ def approve_all(
     if approved:
         audit(db, actor.user.id, "candidate.approve.bulk", document_id)
     db.commit()
-    return BulkResult(approved=approved, blocked=blocked)
+    return BulkResult(approved=approved, skipped=skipped or 0, blocked=blocked)

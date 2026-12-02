@@ -25,6 +25,8 @@ const candidates=shallowRef<Candidate[]>([]),candidateError=shallowRef(''),candi
 const extracted=computed(()=>props.document.extractionStatus??'NOT_RUN')
 const concepts=computed(()=>candidates.value.filter(item=>item.kind==='CONCEPT'))
 const relations=computed(()=>candidates.value.filter(item=>item.kind==='RELATION'))
+const textRelations=computed(()=>relations.value.filter(item=>item.origin!=='EXPAND'))
+const expandedRelations=computed(()=>relations.value.filter(item=>item.origin==='EXPAND'))
 const coreCount=computed(()=>concepts.value.filter(item=>item.importance>=0.75).length)
 const waiting=computed(()=>['QUEUED','RUNNING'].includes(extracted.value))
 async function loadCandidates(){
@@ -64,7 +66,8 @@ async function approveAll(){
  try{
   const result=await admin.approveAll(props.document.id,publish.value)
   await loadCandidates()
-  if(result.blocked.length)ElMessage.warning(`${result.approved} 项已确认，${result.blocked.length} 项待补全：${result.blocked[0]?.message??''}`)
+  if(result.skipped)ElMessage.warning(`${result.approved} 项已确认，${result.skipped} 条语义扩展需逐条确认`)
+  else if(result.blocked.length)ElMessage.warning(`${result.approved} 项已确认，${result.blocked.length} 项待补全：${result.blocked[0]?.message??''}`)
   else ElMessage.success(`${result.approved} 项候选已确认`)
  }catch(cause){ElMessage.error(cause instanceof Error?cause.message:'确认失败')}
  finally{candidateBusy.value=false}
@@ -97,11 +100,20 @@ async function approveAll(){
        <div class="candidate-row-actions"><button class="text-button" :disabled="candidateBusy" @click="approve(item)">确认</button><button class="text-button muted" :disabled="candidateBusy" @click="reject(item)">驳回</button></div>
       </article>
      </div>
-     <div v-if="relations.length" class="candidate-group"><h4>知识关系 <span>{{ relations.length }}</span></h4>
-      <article v-for="item in relations" :key="item.id" class="candidate-entry">
+     <div v-if="textRelations.length" class="candidate-group"><h4>知识关系 <span>{{ textRelations.length }}</span></h4>
+      <article v-for="item in textRelations" :key="item.id" class="candidate-entry">
        <div class="candidate-head"><strong>{{ item.name }}</strong><span class="candidate-flag">{{ item.payload.type }}</span></div>
        <p class="candidate-summary">{{ item.payload.explanation }}</p>
        <blockquote class="candidate-quote"><small>{{ item.evidence[0]?.locator }}</small>{{ item.evidence[0]?.quote }}</blockquote>
+       <div class="candidate-row-actions"><button class="text-button" :disabled="candidateBusy" @click="approve(item)">确认</button><button class="text-button muted" :disabled="candidateBusy" @click="reject(item)">驳回</button></div>
+      </article>
+     </div>
+     <div v-if="expandedRelations.length" class="candidate-group"><h4>语义扩展 <span>{{ expandedRelations.length }}</span></h4>
+      <p class="candidate-hint">由模型依据概念定义推断，不是原文逐字陈述，需逐条确认。</p>
+      <article v-for="item in expandedRelations" :key="item.id" class="candidate-entry">
+       <div class="candidate-head"><strong>{{ item.name }}</strong><span class="candidate-flag expanded">{{ item.payload.type }} · {{ item.payload.bridge ? '补充' : item.level + ' 层' }}</span></div>
+       <p class="candidate-summary">{{ item.payload.explanation }}</p>
+       <blockquote class="candidate-quote"><small>目标概念定义</small>{{ item.evidence[0]?.quote }}</blockquote>
        <div class="candidate-row-actions"><button class="text-button" :disabled="candidateBusy" @click="approve(item)">确认</button><button class="text-button muted" :disabled="candidateBusy" @click="reject(item)">驳回</button></div>
       </article>
      </div>

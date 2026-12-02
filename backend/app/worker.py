@@ -11,6 +11,7 @@ from datetime import timedelta
 
 from sqlalchemy import or_, select
 
+from app.expansion import expand, store_expansion
 from app.extraction import extract_all, store_candidates
 from app.extractors import ExtractionError, extract_text
 from app.llm import ChatModel, ModelOutputError, ModelUnavailable
@@ -209,6 +210,32 @@ class TextWorker:
                 task_id, document_id, claimed_attempt, "模型抽取失败，请稍后重试"
             )
 
+        expansion = None
+        expansion_error = ""
+        if self.settings.llm_expansion_enabled and result.concepts and not result.error:
+            try:
+                expansion = expand(
+                    ChatModel(self.settings),
+                    result.concepts,
+                    depth=self.settings.llm_expansion_depth,
+                    seed_count=self.settings.llm_expansion_seeds,
+                    seed_importance=self.settings.llm_expansion_seed_importance,
+                    max_relations=self.settings.llm_expansion_max_relations,
+                    existing=result.relations,
+                    on_level=lambda level, total: self._on_expansion_level(
+                        task_id, document_id, claimed_attempt, level, total
+                    ),
+                )
+            except TaskLost:
+                return True
+            except (ModelUnavailable, ModelOutputError) as exc:
+                expansion_error = f"；扩展未完成：{exc}"
+            except Exception as exc:
+                logger.warning(
+                    "expansion failed task=%s type=%s", task_id, type(exc).__name__
+                )
+                expansion_error = "；扩展未完成"
+
         with self.database.session_factory() as db:
             task = db.scalar(
                 select(ParseTask).where(ParseTask.id == task_id).with_for_update()
@@ -222,6 +249,16 @@ class TextWorker:
             ):
                 return True
             concepts, relations = store_candidates(db, document, result)
+            expanded = (
+                store_expansion(db, document, expansion.relations)
+                if expansion and expansion.relations
+                else 0
+            )
+            extra = f"；扩展 {expanded} 条" if expanded else ""
+            if expansion and expansion.error:
+                extra += f"（{expansion.error}）"
+            elif expansion_error:
+                extra += expansion_error
             coverage = (
                 f"，仅处理前 {result.covered_segments}/{result.total_segments} 段"
                 if result.truncated
@@ -244,7 +281,7 @@ class TextWorker:
             else:
                 task.status, task.finished_at = "SUCCEEDED", utcnow()
                 document.stage = (
-                    f"候选已生成（知识 {concepts} · 关系 {relations}{coverage}）"
+                    f"候选已生成（知识 {concepts} · 关系 {relations}{coverage}{extra}）"
                 )
             document.updated_at = utcnow()
             db.commit()
@@ -277,9 +314,34 @@ class TextWorker:
                 raise TaskLost()
             task.lease_until = utcnow() + timedelta(minutes=5)
             if document is not None:
-                document.extraction_progress = int(number * 100 / total)
+                document.extraction_progress = int(number * 85 / total)
                 document.processed_segments = covered
                 document.stage = f"识别技术概念（第 {number}/{total} 块）"
+            db.commit()
+
+    def _on_expansion_level(
+        self,
+        task_id: str,
+        document_id: str,
+        claimed_attempt: int,
+        level: int,
+        total: int,
+    ) -> None:
+        with self.database.session_factory() as db:
+            task = db.scalar(
+                select(ParseTask).where(ParseTask.id == task_id).with_for_update()
+            )
+            document = db.get(Document, document_id)
+            if (
+                task is None
+                or task.status != "RUNNING"
+                or task.attempts != claimed_attempt
+            ):
+                raise TaskLost()
+            task.lease_until = utcnow() + timedelta(minutes=5)
+            if document is not None:
+                document.extraction_progress = min(99, 85 + level * 7)
+                document.stage = f"从核心概念扩展（第 {level} 层，已 {total} 条）"
             db.commit()
 
     def _finish_extraction(

@@ -183,6 +183,50 @@ def test_rejected_candidate_cannot_be_approved(api):
     assert response.json()["error"]["code"] == "CANDIDATE_REJECTED"
 
 
+def test_bulk_approval_skips_semantic_expansion(api):
+    client, db, _ = api
+    headers = login(client)
+    client.app.state.graph = FakeGraph()
+    seed(db)
+    with db.session_factory() as session:
+        session.add(
+            KnowledgeCandidate(
+                id="c-4",
+                document_id="doc-1",
+                kind="RELATION",
+                name="HashMap → ConcurrentHashMap 扩展",
+                payload={
+                    "from": "HashMap",
+                    "to": "ConcurrentHashMap",
+                    "type": "CONTRASTS_WITH",
+                    "explanation": "模型依据定义推断",
+                },
+                evidence=SEGMENTS[1:],
+                status="PENDING",
+                origin="EXPAND",
+                level=1,
+            )
+        )
+        session.commit()
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={},
+        headers=headers,
+    ).json()
+    assert result["approved"] == 3
+    assert result["skipped"] == 1
+
+    pending = client.get(
+        "/api/v1/admin/documents/doc-1/candidates",
+        params={"status": "PENDING"},
+        headers=headers,
+    ).json()
+    assert [item["id"] for item in pending["items"]] == ["c-4"]
+    assert pending["items"][0]["origin"] == "EXPAND"
+    assert pending["items"][0]["level"] == 1
+
+
 def test_candidate_list_exposes_evidence(api):
     client, db, _ = api
     headers = login(client)

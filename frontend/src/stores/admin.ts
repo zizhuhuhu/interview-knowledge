@@ -7,8 +7,8 @@ export interface Relation { id: string; from: string; to: string; type: string; 
 export interface Source { id: string; title: string; publisher: string; type: string; url: string; locator: string; status: string }
 export interface DocumentTask { id: string; name: string; type: string; size: string; scope: string; status: string; stage: string; progress: number; segments: number; createdAt: string; error?: string; local?: boolean; knowledgeIds?: string[]; relationIds?: string[]; extractionStatus?: string; extractionError?: string | null; extractionProgress?: number; processedSegments?: number }
 export interface CandidateEvidence { segmentIndex: number; locator: string; quote: string }
-export interface Candidate { id: string; documentId: string; kind: string; name: string; payload: Record<string, string>; evidence: CandidateEvidence[]; importance: number; status: string; matched: boolean; matchedId: string | null; reason: string | null; createdAt: string; reviewedAt: string | null }
-export interface BulkResult { approved: number; blocked: { id: string; name: string; message: string }[] }
+export interface Candidate { id: string; documentId: string; kind: string; name: string; payload: Record<string, string>; evidence: CandidateEvidence[]; importance: number; origin: string; level: number; status: string; matched: boolean; matchedId: string | null; reason: string | null; createdAt: string; reviewedAt: string | null }
+export interface BulkResult { approved: number; skipped: number; blocked: { id: string; name: string; message: string }[] }
 export interface Audit { id: string; title: string; detail: string; time: string }
 
 interface Workspace { knowledge:Knowledge[]; relations:Relation[]; sources:Source[]; documents:DocumentTask[]; audit:Audit[] }
