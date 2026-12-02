@@ -39,7 +39,7 @@ watch(()=>route.fullPath,handleRoute,{immediate:true})
 const selected=computed(()=>rows.value.find(k=>k.id===selectedId.value)??rows.value[0])
 const linkedRelations=computed(()=>admin.data.relations.filter(r=>r.from===selected.value?.id||r.to===selected.value?.id))
 const selectedSource=computed(()=>admin.data.sources.find(s=>s.id===selected.value?.sourceId))
-const scopes=['','Java','公共基础','MySQL','Redis']
+const scopes=computed(()=>['',...new Set(['Java','公共基础','MySQL','Redis',...admin.data.knowledge.map(item=>item.scope).filter(Boolean)])])
 const { inspect, backToList }=useInspectorNavigation(selectedId,'.knowledge-workspace')
 </script>
 <template><div>

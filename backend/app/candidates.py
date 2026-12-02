@@ -44,7 +44,9 @@ class CandidateView(Schema):
 
 
 class ApproveInput(Schema):
-    publish: bool = False
+    # Approval is ingestion: the UI has no separate publish step. The flag stays so
+    # an automated caller can still stage an approval as a draft.
+    publish: bool = True
 
 
 class RejectInput(Schema):

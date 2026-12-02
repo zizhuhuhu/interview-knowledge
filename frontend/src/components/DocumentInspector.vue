@@ -21,7 +21,7 @@ async function reparse(){if(busy.value)return;busy.value=true;try{await admin.pa
 const downloading=shallowRef(false)
 async function downloadOriginal(){if(downloading.value)return;downloading.value=true;try{await download(`/admin/documents/${props.document.id}/file`,props.document.name)}catch(cause){ElMessage.error(cause instanceof Error?cause.message:'下载失败')}finally{downloading.value=false}}
 
-const candidates=shallowRef<Candidate[]>([]),candidateError=shallowRef(''),candidateBusy=shallowRef(false),publish=shallowRef(false)
+const candidates=shallowRef<Candidate[]>([]),candidateError=shallowRef(''),candidateBusy=shallowRef(false)
 const extracted=computed(()=>props.document.extractionStatus??'NOT_RUN')
 const concepts=computed(()=>candidates.value.filter(item=>item.kind==='CONCEPT'))
 const relations=computed(()=>candidates.value.filter(item=>item.kind==='RELATION'))
@@ -47,7 +47,7 @@ async function approve(candidate:Candidate){
  if(candidateBusy.value)return
  candidateBusy.value=true
  try{
-  await admin.approveCandidate(candidate.id,publish.value)
+  await admin.approveCandidate(candidate.id)
   candidates.value=candidates.value.filter(item=>item.id!==candidate.id)
   ElMessage.success(candidate.kind==='CONCEPT'?'知识已确认':'关系已确认')
  }catch(cause){ElMessage.error(cause instanceof Error?cause.message:'确认失败')}
@@ -64,7 +64,7 @@ async function approveAll(){
  if(candidateBusy.value||!candidates.value.length)return
  candidateBusy.value=true
  try{
-  const result=await admin.approveAll(props.document.id,publish.value)
+  const result=await admin.approveAll(props.document.id)
   await loadCandidates()
   if(result.skipped)ElMessage.warning(`${result.approved} 项已确认，${result.skipped} 条语义扩展需逐条确认`)
   else if(result.blocked.length)ElMessage.warning(`${result.approved} 项已确认，${result.blocked.length} 项待补全：${result.blocked[0]?.message??''}`)
@@ -78,8 +78,6 @@ async function approveAll(){
  <div class="segmented" aria-label="详情分类"><button :class="{selected:section==='result'}" :aria-pressed="section==='result'" @click="section='result'">解析结果</button><button :class="{selected:section==='info'}" :aria-pressed="section==='info'" @click="section='info'">文件信息</button></div>
  <template v-if="section==='result'">
   <template v-if="['SUCCEEDED','TEXT_READY'].includes(document.status)"><div class="result-numbers"><div><strong>{{ nodes.length }}</strong><span>知识</span></div><div><strong>{{ edges.length }}</strong><span>关系</span></div><div><strong>{{ document.segments }}</strong><span>片段</span></div></div>
-  <div v-if="nodes.length" class="section-header"><h3>已确认知识</h3><RouterLink :to="`/knowledge?document=${document.id}`" class="text-button">全部<AppIcon name="right" :size="13"/></RouterLink></div><RouterLink v-for="node in nodes" :key="node.id" :to="`/knowledge?edit=${node.id}`" class="extracted-node"><i/><span>{{ node.name }}</span><AppIcon name="chevron" :size="14"/></RouterLink><div v-if="edges.length" class="inspector-section"><h3>已确认关系</h3><div v-for="edge in edges" :key="edge.id" class="relation-mini"><span>{{ admin.knowledgeName(edge.from) }}</span><small>{{ edge.type }}</small><AppIcon name="right" :size="13"/><span>{{ admin.knowledgeName(edge.to) }}</span></div></div>
-  <details class="evidence-details"><summary>原文片段</summary><p v-if="segmentError" role="alert">{{ segmentError }}</p><blockquote v-for="segment in segments" :key="segment.index"><small>{{ segment.locator }}</small><p>{{ segment.text }}</p></blockquote><p v-if="document.segments>100" class="muted">当前预览前 100 段，完整内容可下载原文件。</p></details>
   <section class="candidate-panel" aria-label="模型知识候选">
    <div class="section-header"><h3>知识候选</h3><span class="candidate-count">{{ candidates.length ? candidates.length+' 项待确认' : '' }}</span></div>
    <template v-if="extracted==='UNAVAILABLE'"><p class="muted small">未配置模型服务。在后端 .env 设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL 并重启后可抽取。</p><el-button size="small" @click="runExtraction">已配置，开始抽取</el-button></template>
@@ -91,7 +89,7 @@ async function approveAll(){
     <p v-if="candidateError" role="alert" class="candidate-error">{{ candidateError }}</p>
     <p v-else-if="!candidates.length" class="muted small">没有待确认的候选。可重新抽取或调整提示词后重试。</p>
     <template v-else>
-     <div class="candidate-actions"><el-checkbox v-model="publish">确认后直接入库</el-checkbox><el-button type="primary" size="small" :loading="candidateBusy" @click="approveAll">全部确认</el-button></div>
+     <div class="candidate-actions"><el-button type="primary" size="small" :loading="candidateBusy" @click="approveAll">全部确认</el-button></div>
      <div v-if="concepts.length" class="candidate-group"><h4>知识点 <span>{{ concepts.length }}</span><span v-if="coreCount" class="candidate-core-count">核心 {{ coreCount }}</span></h4>
       <article v-for="item in concepts" :key="item.id" class="candidate-entry">
        <div class="candidate-head"><strong>{{ item.name }}</strong><span class="candidate-score" :class="{core:item.importance>=0.75}">{{ item.importance>=0.75 ? '核心' : item.importance.toFixed(2) }}</span><span class="candidate-flag" :class="{known:item.matched}">{{ item.matched ? '已有节点' : '新建' }}</span></div>
@@ -120,6 +118,12 @@ async function approveAll(){
     </template>
    </template>
   </section>
+  <details v-if="nodes.length||edges.length" class="confirmed-block"><summary>已确认 {{ nodes.length }} 个知识 · {{ edges.length }} 条关系</summary>
+   <div class="confirmed-actions"><RouterLink :to="`/knowledge?document=${document.id}`" class="text-button">在知识页查看全部<AppIcon name="right" :size="13"/></RouterLink></div>
+   <RouterLink v-for="node in nodes" :key="node.id" :to="`/knowledge?edit=${node.id}`" class="extracted-node"><i/><span>{{ node.name }}</span><AppIcon name="chevron" :size="14"/></RouterLink>
+   <div v-for="edge in edges" :key="edge.id" class="relation-mini"><span>{{ admin.knowledgeName(edge.from) }}</span><small>{{ edge.type }}</small><AppIcon name="right" :size="13"/><span>{{ admin.knowledgeName(edge.to) }}</span></div>
+  </details>
+  <details class="evidence-details"><summary>原文片段</summary><p v-if="segmentError" role="alert">{{ segmentError }}</p><blockquote v-for="segment in segments" :key="segment.index"><small>{{ segment.locator }}</small><p>{{ segment.text }}</p></blockquote><p v-if="document.segments>100" class="muted">当前预览前 100 段，完整内容可下载原文件。</p></details>
   </template>
   <div v-else-if="document.status==='FAILED'" class="task-empty"><AppIcon name="alert" :size="28"/><h3>处理失败</h3><p>{{ document.error||'请检查文件后重新解析' }}</p></div>
   <div v-else class="task-empty"><AppIcon name="clock" :size="28"/><h3>{{ document.stage.replace('示例：','') }}</h3><div class="task-progress"><span :style="{width:document.progress+'%'}"/></div></div>

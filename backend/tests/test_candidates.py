@@ -315,6 +315,23 @@ def test_bulk_approval_isolates_a_graph_write_failure(api):
     assert len(graph.knowledge) == 2
 
 
+def test_approval_publishes_by_default(api):
+    """Review and publish are one action in the UI, so the API defaults to it."""
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db)
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={},
+        headers=headers,
+    ).json()
+    assert result["approved"] == 3
+    assert all(item.status == "PUBLISHED" for item in graph.knowledge.values())
+
+
 def test_candidate_list_exposes_evidence(api):
     client, db, _ = api
     headers = login(client)

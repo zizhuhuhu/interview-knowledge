@@ -551,7 +551,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible {
 }
 .split-workspace {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 360px;
+  grid-template-columns:minmax(280px,380px) minmax(0,1fr);
   min-height:490px;
   border-top:1px solid var(--border);
   border-bottom:1px solid var(--border)
@@ -1358,7 +1358,7 @@ summary {
     grid-template-columns:120px minmax(0,1fr) 280px
   }
   .split-workspace {
-    grid-template-columns:minmax(0,1fr) 320px
+    grid-template-columns:minmax(240px,320px) minmax(0,1fr)
   }
   .recent-docs {
     grid-template-columns:1fr;
@@ -1725,6 +1725,8 @@ summary {
 .candidate-core-count { margin-left:auto; font:10px var(--font-mono); color:var(--accent); }
 .candidate-flag.expanded { color:var(--warning); border-color:var(--warning); background:var(--warning-bg); }
 .candidate-hint { font-size:var(--fs-xs); color:var(--muted); line-height:1.6; margin-bottom:var(--s2); }
+.confirmed-block { margin-top:var(--s6); border-top:1px solid var(--rule); padding-top:var(--s4); color:var(--muted); }
+.confirmed-actions { display:flex; justify-content:flex-end; margin-bottom:var(--s2); }
 .candidate-summary { font-size:var(--fs-xs); color:var(--muted); line-height:1.6; margin-top:var(--s1); }
 .candidate-quote { font-size:var(--fs-xs); color:var(--muted); border-left:2px solid var(--border); padding-left:var(--s2); margin:var(--s2) 0; line-height:1.7; }
 .candidate-quote small { display:block; font:10px var(--font-mono); color:var(--control); }

@@ -86,7 +86,7 @@ export const useAdminStore=defineStore('admin',()=>{
  async function candidates(id:string,status='PENDING'){
   return (await request<Page<Candidate>>(`/admin/documents/${id}/candidates?status=${status}&pageSize=200`)).items
  }
- async function approveCandidate(id:string,publish=false){
+ async function approveCandidate(id:string,publish=true){
   const result=await request<Candidate>(`/admin/candidates/${id}/approve`,{method:'POST',body:JSON.stringify({publish})})
   await refreshDocuments();return result
  }
@@ -94,7 +94,7 @@ export const useAdminStore=defineStore('admin',()=>{
   const result=await request<Candidate>(`/admin/candidates/${id}/reject`,{method:'POST',body:JSON.stringify({reason})})
   await refreshDocuments();return result
  }
- async function approveAll(documentId:string,publish=false){
+ async function approveAll(documentId:string,publish=true){
   const result=await request<BulkResult>(`/admin/documents/${documentId}/candidates/approve`,{method:'POST',body:JSON.stringify({publish})})
   await refresh();return result
  }
