@@ -89,6 +89,35 @@ class GraphRepository:
 
         return self.read(operation)
 
+    def add_alias(self, resource_id: str, alias: str, actor: str) -> None:
+        """Remember an alternative name so relations written with it still resolve."""
+
+        def operation(tx):
+            tx.run(
+                "MATCH (n:Knowledge {id:$id}) "
+                "SET n.aliases = CASE "
+                "  WHEN coalesce(n.aliases,'') = '' THEN $alias "
+                "  WHEN n.aliases CONTAINS $alias THEN n.aliases "
+                "  ELSE n.aliases + ',' + $alias END",
+                id=resource_id,
+                alias=alias,
+            ).consume()
+            self.audit(tx, actor, "knowledge.alias", resource_id)
+
+        self.write(operation)
+
+    def find_source_by_locator(self, locator: str) -> str | None:
+        """Reuse the Source already created for a document instead of duplicating."""
+
+        def operation(tx):
+            row = tx.run(
+                "MATCH (s:Source) WHERE s.locator = $locator RETURN s.id LIMIT 1",
+                locator=locator,
+            ).single()
+            return row["id"] if row else None
+
+        return self.read(operation)
+
     def get(self, label: str, resource_id: str) -> dict:
         assert label in {"Knowledge", "Source"}
 

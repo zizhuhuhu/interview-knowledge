@@ -27,6 +27,11 @@ def ensure_document_source(
     """One Source node per document, so approved knowledge always cites origin."""
     if document.source_id:
         return document.source_id
+    locator = f"文档 {document.id}"
+    existing = graph.find_source_by_locator(locator)
+    if existing:
+        document.source_id = existing
+        return existing
     source_id = str(uuid4())
     graph.save_source(
         source_id,
@@ -35,13 +40,34 @@ def ensure_document_source(
             publisher="上传文档",
             type=SOURCE_TYPE,
             url="",
-            locator=f"文档 {document.id}",
+            locator=locator,
         ),
         actor_id,
         True,
     )
     document.source_id = source_id
     return source_id
+
+
+def semantic_key(
+    graph: GraphRepository, candidate: KnowledgeCandidate, document: Document
+) -> tuple[str, str | None]:
+    """Pick a semantic key, and detect when the model reused one for another node.
+
+    The model sometimes gives two concepts the same key (``mysql:b_plus_tree`` for
+    both "B+树" and "B+ 树"). Reusing the key would violate the unique constraint,
+    so a key that already belongs to a node is reported as an existing node and the
+    candidate is linked to it instead of creating a duplicate.
+    """
+    payload = candidate.payload or {}
+    base = " ".join(str(payload.get("semanticKey") or "").split())[:255]
+    if base:
+        existing = graph.match_knowledge([base]).get(base.lower())
+        return base, existing
+    derived = f"doc:{_slug(document.name)}:{_slug(candidate.name)}"[:255]
+    if graph.match_knowledge([derived]).get(derived.lower()):
+        derived = f"{derived}:{candidate.id[:8]}"
+    return derived, None
 
 
 def _endpoint_id(graph: GraphRepository, name: str) -> str:
@@ -65,16 +91,24 @@ def approve(
     payload = candidate.payload or {}
 
     if candidate.kind == "CONCEPT":
+        key, existing = (None, None)
+        if not candidate.matched_id:
+            key, existing = semantic_key(graph, candidate, document)
         if candidate.matched_id:
             knowledge_id = candidate.matched_id
+        elif existing:
+            # The model reused a semantic key: the node already exists, so link it
+            # and keep this candidate's name resolvable for later relations.
+            knowledge_id = existing
+            candidate.matched_id = existing
+            graph.add_alias(existing, candidate.name, actor_id)
         else:
             knowledge_id = str(uuid4())
             graph.save_knowledge(
                 knowledge_id,
                 KnowledgeInput(
                     name=candidate.name,
-                    semantic_key=payload.get("semanticKey")
-                    or f"doc:{_slug(document.name)}:{_slug(candidate.name)}",
+                    semantic_key=key,
                     aliases=payload.get("aliases", "")[:500],
                     scope=(document.scope or "Java")[:100],
                     topic=payload.get("topic", "")[:100],

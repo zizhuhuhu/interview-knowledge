@@ -6,6 +6,7 @@ The public graph is only touched here, behind an explicit administrator action.
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
+from neo4j.exceptions import Neo4jError
 from pydantic import Field
 from sqlalchemy import func, select
 
@@ -13,7 +14,7 @@ from app.auth import Admin, require_admin
 from app.dependencies import Db
 from app.errors import AppError
 from app.graph import GraphRepository
-from app.models import Document, KnowledgeCandidate
+from app.models import Document, KnowledgeCandidate, utcnow
 from app.review import approve, audit, reject
 from app.schemas import Page, Schema
 
@@ -211,7 +212,7 @@ def approve_all(
         )
     )
     pending = db.scalars(
-        select(KnowledgeCandidate)
+        select(KnowledgeCandidate.id)
         .where(
             KnowledgeCandidate.document_id == document_id,
             KnowledgeCandidate.status == "PENDING",
@@ -222,10 +223,12 @@ def approve_all(
             KnowledgeCandidate.importance.desc(),
             KnowledgeCandidate.created_at,
         )
-        .with_for_update()
     ).all()
     approved, blocked = 0, []
-    for candidate in pending:
+    for candidate_id in pending:
+        candidate = load_candidate(db, candidate_id, lock=True)
+        if candidate.status != "PENDING":
+            continue
         try:
             approve(
                 db,
@@ -235,12 +238,33 @@ def approve_all(
                 publish=payload.publish,
                 actor_id=actor.user.id,
             )
+            # The graph write is already committed by GraphRepository, so commit the
+            # record with it. One bad candidate must not roll back the whole batch.
+            db.commit()
             approved += 1
         except AppError as error:
+            db.rollback()
+            if error.code == "DUPLICATE_RELATION":
+                # The graph already holds this edge; close the candidate instead of
+                # leaving it pending forever.
+                again = load_candidate(db, candidate_id, lock=True)
+                again.status = "REJECTED"
+                again.reason = "相同关系已存在，已自动去重"
+                again.reviewed_at = utcnow()
+                db.commit()
             blocked.append(
                 {"id": candidate.id, "name": candidate.name, "message": error.message}
             )
+        except Neo4jError:
+            db.rollback()
+            blocked.append(
+                {
+                    "id": candidate.id,
+                    "name": candidate.name,
+                    "message": "图谱写入冲突，已跳过",
+                }
+            )
     if approved:
         audit(db, actor.user.id, "candidate.approve.bulk", document_id)
-    db.commit()
+        db.commit()
     return BulkResult(approved=approved, skipped=skipped or 0, blocked=blocked)

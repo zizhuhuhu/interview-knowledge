@@ -1,5 +1,7 @@
 """Review flow: candidates reach Neo4j only through explicit approval."""
 
+from neo4j.exceptions import Neo4jError
+
 from app.models import Document, KnowledgeCandidate
 from conftest import login
 
@@ -20,6 +22,7 @@ class FakeGraph:
         self.sources = {}
         self.knowledge = {}
         self.relations = {}
+        self.fail_relations = False
 
     def match_knowledge(self, names):
         found = {}
@@ -31,15 +34,38 @@ class FakeGraph:
                     found.setdefault(key, identifier)
         return found
 
+    def find_source_by_locator(self, locator):
+        for identifier, payload in self.sources.items():
+            if payload.locator == locator:
+                return identifier
+        return None
+
     def save_source(self, resource_id, payload, actor, create):
         self.sources[resource_id] = payload
         return payload
 
     def save_knowledge(self, resource_id, payload, actor, create):
+        for identifier, existing in self.knowledge.items():
+            if (
+                identifier != resource_id
+                and existing.semantic_key == payload.semantic_key
+            ):
+                raise Neo4jError("ConstraintValidationFailed")
         self.knowledge[resource_id] = payload
         return payload
 
+    def add_alias(self, resource_id, alias, actor):
+        payload = self.knowledge[resource_id]
+        aliases = [item for item in payload.aliases.split(",") if item]
+        if alias not in aliases:
+            aliases.append(alias)
+            self.knowledge[resource_id] = payload.model_copy(
+                update={"aliases": ",".join(aliases)}
+            )
+
     def save_relation(self, resource_id, payload, actor, create):
+        if self.fail_relations:
+            raise Neo4jError("ConstraintValidationFailed")
         assert payload.from_id in self.knowledge, "relation endpoint must exist"
         assert payload.to in self.knowledge, "relation endpoint must exist"
         self.relations[resource_id] = payload
@@ -225,6 +251,68 @@ def test_bulk_approval_skips_semantic_expansion(api):
     assert [item["id"] for item in pending["items"]] == ["c-4"]
     assert pending["items"][0]["origin"] == "EXPAND"
     assert pending["items"][0]["level"] == 1
+
+
+def test_duplicate_semantic_key_links_instead_of_failing(api):
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db)
+    with db.session_factory() as session:
+        session.add(
+            KnowledgeCandidate(
+                id="c-5",
+                document_id="doc-1",
+                kind="CONCEPT",
+                name="HashMap 实现",
+                payload={
+                    "name": "HashMap 实现",
+                    "aliases": "",
+                    "semanticKey": "java:hashmap",
+                    "summary": "模型给了与 HashMap 相同的语义标识",
+                    "topic": "集合",
+                },
+                evidence=SEGMENTS[:1],
+                status="PENDING",
+            )
+        )
+        session.commit()
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={},
+        headers=headers,
+    ).json()
+    assert result["blocked"] == []
+    assert result["approved"] == 4
+    # HashMap, ConcurrentHashMap — the duplicate key reuses the first node.
+    assert len(graph.knowledge) == 2
+    with db.session_factory() as session:
+        fifth = session.get(KnowledgeCandidate, "c-5")
+        first = session.get(KnowledgeCandidate, "c-1")
+        assert fifth.status == "APPROVED"
+        assert fifth.created_knowledge_id == first.created_knowledge_id
+
+
+def test_bulk_approval_isolates_a_graph_write_failure(api):
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db)
+    graph.fail_relations = True
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve",
+        json={},
+        headers=headers,
+    ).json()
+    assert result["approved"] == 2
+    assert len(result["blocked"]) == 1
+    assert "冲突" in result["blocked"][0]["message"]
+    # The concepts stayed approved despite the failing relation.
+    assert len(graph.knowledge) == 2
 
 
 def test_candidate_list_exposes_evidence(api):
