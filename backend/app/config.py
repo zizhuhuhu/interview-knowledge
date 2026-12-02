@@ -44,9 +44,11 @@ class Settings(BaseSettings):
     llm_api_key: SecretStr = Field(default="", repr=False)
     llm_model: str = ""
     llm_timeout_seconds: int = Field(default=120, ge=5, le=600)
-    llm_max_segments: int = Field(default=60, ge=1, le=400)
-    llm_max_concepts: int = Field(default=60, ge=1, le=300)
-    llm_max_tokens: int = Field(default=8192, ge=256, le=131072)
+    llm_max_segments: int = Field(default=400, ge=1, le=400)
+    llm_max_concepts: int = Field(default=40, ge=1, le=300)
+    llm_max_prompt_chars: int = Field(default=24_000, ge=4_000, le=200_000)
+    llm_max_chunks: int = Field(default=20, ge=1, le=200)
+    llm_max_tokens: int = Field(default=16_384, ge=256, le=131072)
     llm_json_mode: bool = True
     # DeepSeek defaults to thinking and ignores temperature there. "auto" omits the
     # field so other providers are not sent an unknown parameter.

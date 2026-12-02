@@ -79,10 +79,11 @@ async function approveAll(){
   <section class="candidate-panel" aria-label="模型知识候选">
    <div class="section-header"><h3>知识候选</h3><span class="candidate-count">{{ candidates.length ? candidates.length+' 项待确认' : '' }}</span></div>
    <template v-if="extracted==='UNAVAILABLE'"><p class="muted small">未配置模型服务。在后端 .env 设置 LLM_BASE_URL、LLM_API_KEY、LLM_MODEL 并重启后可抽取。</p><el-button size="small" @click="runExtraction">已配置，开始抽取</el-button></template>
-   <p v-else-if="waiting" class="muted small">{{ extracted==='QUEUED' ? '已排队，等待模型抽取…' : '正在识别技术概念…' }}</p>
+   <template v-else-if="waiting"><p class="muted small">{{ document.stage }}</p><div class="task-progress" role="progressbar" :aria-valuenow="document.extractionProgress ?? 0" aria-valuemin="0" aria-valuemax="100"><span :style="{width:(document.extractionProgress ?? 0)+'%'}"/></div></template>
    <template v-else-if="extracted==='FAILED'"><p class="candidate-error" role="alert">{{ document.extractionError || '知识抽取失败' }}</p><el-button size="small" @click="runExtraction">重新抽取</el-button></template>
    <template v-else-if="extracted==='NOT_RUN'"><p class="muted small">正文已就绪。模型只产出候选，确认后才写入公共图谱。</p><el-button size="small" @click="runExtraction">开始知识抽取</el-button></template>
    <template v-else>
+    <p v-if="document.processedSegments&&document.processedSegments<document.segments" class="coverage-note">本段资料共 {{ document.segments }} 段，本次处理前 {{ document.processedSegments }} 段；其余可调大 LLM_MAX_CHUNKS 后重新抽取。</p>
     <p v-if="candidateError" role="alert" class="candidate-error">{{ candidateError }}</p>
     <p v-else-if="!candidates.length" class="muted small">没有待确认的候选。可重新抽取或调整提示词后重试。</p>
     <template v-else>

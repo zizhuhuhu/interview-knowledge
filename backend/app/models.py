@@ -62,6 +62,8 @@ class Document(Base):
     )
     extraction_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    processed_segments: Mapped[int] = mapped_column(Integer, default=0)
+    extraction_progress: Mapped[int] = mapped_column(Integer, default=0)
     source_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     uploaded_by: Mapped[str] = mapped_column(ForeignKey("admin_users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

@@ -54,6 +54,8 @@ def document_view(document: Document) -> DocumentView:
         relation_ids=document.relation_ids,
         extraction_status=document.extraction_status,
         extraction_error=document.extraction_error,
+        extraction_progress=document.extraction_progress,
+        processed_segments=document.processed_segments,
     )
 
 

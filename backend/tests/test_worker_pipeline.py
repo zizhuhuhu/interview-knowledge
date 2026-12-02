@@ -1,5 +1,7 @@
 """End-to-end pipeline inside the test client: upload, extract text, model, review."""
 
+import re
+
 from pydantic import SecretStr
 
 from app.models import Document
@@ -55,6 +57,36 @@ class FakeModel:
         return MODEL_REPLY
 
 
+SEGMENT_LINE = re.compile(r"【片段 \d+｜[^】]*】\n(.+)")
+
+
+class ChunkModel:
+    """Answers with one concept per request, quoted from the chunk it received."""
+
+    calls = 0
+
+    def __init__(self, settings):
+        self.settings = settings
+
+    def complete_json(self, system, user):
+        type(self).calls += 1
+        texts = SEGMENT_LINE.findall(user)
+        assert texts, "prompt must carry numbered segments"
+        name = re.search(r"Term\d+", texts[0])
+        assert name, texts[0]
+        return {
+            "concepts": [
+                {
+                    "name": name.group(0),
+                    "summary": f"{name.group(0)} 的定义",
+                    "quote": texts[0],
+                    "segment": 1,
+                }
+            ],
+            "relations": [],
+        }
+
+
 def test_upload_extract_and_review(api, monkeypatch):
     client, db, settings = api
     headers = login(client)
@@ -107,6 +139,50 @@ def test_upload_extract_and_review(api, monkeypatch):
     ).json()
     assert detail["extractionStatus"] == "READY"
     assert len(detail["knowledgeIds"]) == 2 and len(detail["relationIds"]) == 1
+
+
+def test_large_document_is_extracted_chunk_by_chunk(api, monkeypatch):
+    """A document bigger than one prompt is split, merged and fully covered."""
+    client, db, settings = api
+    headers = login(client)
+    settings.llm_base_url = "http://model.test/v1"
+    settings.llm_api_key = SecretStr("stub")
+    settings.llm_model = "stub"
+    settings.llm_max_segments = 3
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    monkeypatch.setattr("app.worker.ChatModel", ChunkModel)
+
+    body = "\n\n".join(
+        f"第{index}段：Term{index} 是并发术语，用于测试分块。" for index in range(1, 21)
+    )
+    uploaded = client.post(
+        "/api/v1/admin/documents",
+        files={"file": ("large.md", body.encode())},
+        data={"name": "分块样例"},
+        headers=headers,
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    document_id = uploaded.json()["id"]
+
+    worker = TextWorker(db, settings, graph)
+    assert worker.process_once()
+    assert worker.process_once()
+
+    with db.session_factory() as session:
+        document = session.get(Document, document_id)
+        assert document.status == "TEXT_READY"
+        assert document.extraction_status == "READY"
+        assert document.processed_segments == 20
+        assert document.extraction_progress == 100
+        assert "共 7 块" in document.stage
+
+    candidates = client.get(
+        f"/api/v1/admin/documents/{document_id}/candidates", headers=headers
+    ).json()
+    assert candidates["total"] == 7
+    names = {item["name"] for item in candidates["items"]}
+    assert names == {f"Term{index}" for index in range(1, 21, 3)}
 
 
 def test_extraction_is_skipped_without_model_config(api, monkeypatch):

@@ -2,7 +2,12 @@
 
 import pytest
 
-from app.extraction import ExtractedKnowledge, normalise, select_segments
+from app.extraction import (
+    ExtractedKnowledge,
+    merge,
+    normalise,
+    plan_chunks,
+)
 from app.llm import ChatModel, ModelOutputError, parse_json_object
 
 SEGMENTS = [
@@ -54,7 +59,7 @@ def test_quotes_must_be_literal_and_names_must_appear():
     }
     concepts, _ = normalise(raw, SEGMENTS, {}, 10)
     assert [item["name"] for item in concepts] == ["HashMap"]
-    assert concepts[0]["evidence"]["locator"] == "第 1 页"
+    assert concepts[0]["evidence"][0]["locator"] == "第 1 页"
     assert concepts[0]["aliases"] == "哈希表"
 
 
@@ -121,7 +126,7 @@ def test_only_known_relation_types_and_endpoints_survive():
     assert [(item["from"], item["to"], item["type"]) for item in relations] == [
         ("HashMap", "ConcurrentHashMap", "CONTRASTS_WITH")
     ]
-    assert relations[0]["evidence"]["segmentIndex"] == 2
+    assert relations[0]["evidence"][0]["segmentIndex"] == 2
 
 
 def test_existing_nodes_are_matched_and_allowed_as_endpoints():
@@ -150,14 +155,85 @@ def test_existing_nodes_are_matched_and_allowed_as_endpoints():
     assert len(relations) == 1
 
 
-def test_prompt_budget_truncates_instead_of_overflowing():
+def test_chunks_cover_the_whole_document_within_budget():
     segments = [
         {"index": index, "locator": f"第 {index} 段", "text": "x" * 1000}
         for index in range(1, 40)
     ]
-    chosen, truncated = select_segments(segments, 60, max_chars=5000)
-    assert truncated and len(chosen) == 5
-    assert ExtractedKnowledge().concepts == []
+    chunks, covered = plan_chunks(
+        segments, max_segments=60, max_chars=5000, max_chunks=20
+    )
+    assert [len(chunk) for chunk in chunks] == [5] * 7 + [4]
+    assert covered == 39
+    assert all(sum(len(item["text"]) for item in chunk) <= 5000 for chunk in chunks)
+
+
+def test_chunk_cap_bounds_cost_and_reports_what_is_left():
+    segments = [
+        {"index": index, "locator": f"第 {index} 段", "text": "x" * 1000}
+        for index in range(1, 40)
+    ]
+    chunks, covered = plan_chunks(
+        segments, max_segments=5, max_chars=5000, max_chunks=2
+    )
+    assert len(chunks) == 2
+    assert covered == 10 < len(segments)
+
+
+def test_oversized_segment_still_gets_its_own_chunk():
+    segments = [{"index": 1, "locator": "第 1 行", "text": "y" * 9000}]
+    chunks, covered = plan_chunks(
+        segments, max_segments=60, max_chars=5000, max_chunks=20
+    )
+    assert len(chunks) == 1 and covered == 1
+
+
+def test_merge_keeps_one_concept_with_all_evidence():
+    first = {
+        "name": "HashMap",
+        "summary": "哈希表实现",
+        "aliases": "",
+        "semanticKey": "java:hashmap",
+        "topic": "集合",
+        "evidence": [
+            {"segmentIndex": 1, "locator": "第 1 页", "quote": "HashMap 基于哈希表实现"}
+        ],
+        "matchedId": None,
+    }
+    second = {
+        "name": "hashmap",
+        "summary": "",
+        "aliases": "哈希表",
+        "semanticKey": "",
+        "topic": "",
+        "evidence": [
+            {"segmentIndex": 9, "locator": "第 9 页", "quote": "HashMap 允许 null 键"}
+        ],
+        "matchedId": None,
+    }
+    concepts, _ = merge([first, second], [])
+    assert len(concepts) == 1
+    assert len(concepts[0]["evidence"]) == 2
+    assert concepts[0]["aliases"] == "哈希表"
+    assert concepts[0]["summary"] == "哈希表实现"
+
+
+def test_merge_deduplicates_relations_by_endpoints_and_type():
+    relation = {
+        "from": "HashMap",
+        "to": "红黑树",
+        "type": "USES",
+        "explanation": "树化",
+        "evidence": [{"segmentIndex": 1, "locator": "第 1 页", "quote": "转为红黑树"}],
+    }
+    relations, merged = merge([], [relation, dict(relation)])
+    assert relations == [] and len(merged) == 1
+
+
+def test_truncation_flag_reflects_coverage():
+    knowledge = ExtractedKnowledge(covered_segments=10, total_segments=12)
+    assert knowledge.truncated is True
+    assert ExtractedKnowledge(covered_segments=12, total_segments=12).truncated is False
 
 
 def model_settings(**overrides):
@@ -182,7 +258,7 @@ def test_request_body_asks_for_json_without_thinking():
     assert body["model"] == "deepseek-flash"
     assert body["response_format"] == {"type": "json_object"}
     assert body["thinking"] == {"type": "disabled"}
-    assert body["max_tokens"] == 8192
+    assert body["max_tokens"] == 16384
     assert body["temperature"] == 0.1
 
 

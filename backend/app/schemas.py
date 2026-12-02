@@ -103,6 +103,8 @@ class DocumentView(Schema):
     relation_ids: list[str]
     extraction_status: str = "NOT_RUN"
     extraction_error: str | None = None
+    extraction_progress: int = 0
+    processed_segments: int = 0
 
 
 class TaskView(Schema):

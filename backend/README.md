@@ -120,16 +120,20 @@ DeepSeek 默认开启思考模式，该模式忽略 `temperature` 且显著增�
 
 抽取把正文片段编号后送入模型，要求返回概念与关系的 JSON。写库前逐条校验：概念名与别名必须出现在原文，引文必须能在某个片段中逐字找到，关系类型限定 IS_A/PART_OF/USES/REQUIRES/CONTRASTS_WITH，端点必须是本轮候选或图谱已有节点。不满足的条目直接丢弃。
 
+超长文档按块处理：每块受 `LLM_MAX_PROMPT_CHARS`（默认 24000 字符）与 `LLM_MAX_SEGMENTS`（默认 400 段）双重约束，整篇最多 `LLM_MAX_CHUNKS` 块（默认 20）。块结果按知识名称合并，同一知识出现在多块时合并为一条候选并保留多份证据；两端分处不同块的关系不会生成。超过块数上限时只处理前面的部分，界面提示"共 X 段，本次处理前 Y 段"。中途某块失败时，已完成块的结果会保留，文档标记失败并注明第几块出错，而不是整篇作废。
+
+分块期间每个块边界会续租任务并写回进度，因此大文档不会因超过 5 分钟租约被其他 Worker 抢走。
+
 候选保存在 MySQL `knowledge_candidates`，带原文引文、片段位置和命中的已有节点。管理员在文档检查器中逐条或批量确认；确认概念时按需创建文档对应的来源节点，确认关系要求两端知识已存在，否则返回 409 并提示缺失的端点。模型不会自动写入 Neo4j 的公共图谱。
 
 成本控制：单次最多 60 个片段（约 24000 字符）与 60 个概念，超出截断。
 
 ## 配置与测试
 
-根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_THINKING`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_MAX_TOKENS`、`LLM_JSON_MODE`。当前服务只监听本机。
+根目录 .env 继续提供数据库凭据。可选配置：`JWT_ACCESS_MINUTES=60`、`JWT_ISSUER=zhixu-api`、`JWT_AUDIENCE=zhixu-admin`、`ALLOWED_ORIGINS=["https://实际域名"]`、`WORKER_ENABLED=false`，以及抽取相关 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_THINKING`、`LLM_TIMEOUT_SECONDS`、`LLM_MAX_SEGMENTS`、`LLM_MAX_CONCEPTS`、`LLM_MAX_PROMPT_CHARS`、`LLM_MAX_CHUNKS`、`LLM_MAX_TOKENS`、`LLM_JSON_MODE`。当前服务只监听本机。
 
 ```powershell
-# backend 目录，34 项检查；图谱用例只创建并清理本次随机测试资源
+# backend 目录，43 项检查；图谱用例只创建并清理本次随机测试资源
 $env:RUN_GRAPH_TESTS='1'
 .\.venv\Scripts\python.exe -m pytest -q --basetemp 'D:\Projects\interview-knowledge\.cache\pytest-admin'
 .\.venv\Scripts\python.exe -m ruff check app tests --select F

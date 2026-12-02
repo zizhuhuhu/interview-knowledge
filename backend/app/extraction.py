@@ -12,11 +12,10 @@ Two rules shape this module:
 from dataclasses import dataclass, field
 
 from app.graph import TYPES
-from app.llm import ChatModel
+from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import Document, KnowledgeCandidate, utcnow
 
 MAX_QUOTE = 300
-MAX_PROMPT_CHARS = 24_000
 
 SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面试知识库抽取知识点。
 只输出一个 json 对象（JSON），不要输出解释或 Markdown 代码块，结构如下：
@@ -25,7 +24,7 @@ SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面�
 
 规则：
 1. name 必须是原文中真实出现的术语，保留原文写法，不要翻译或改写。
-2. quote 必须是原文的逐字摘录，不得改写、拼接或概括；segment 是这段文字所在的片段编号。
+2. quote 必须是原文的逐字摘录，不超过 60 字，不得改写、拼接或概括；segment 是这段文字所在的片段编号。
 3. summary 用一句话给出定义，不超过 80 字，只能依据原文。
 4. semanticKey 用小写英文，形如 java:java.util.hashmap，无法确定时留空。
 5. relations 的 type 只能是 IS_A、PART_OF、USES、REQUIRES、CONTRASTS_WITH；
@@ -38,8 +37,14 @@ SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面�
 class ExtractedKnowledge:
     concepts: list[dict] = field(default_factory=list)
     relations: list[dict] = field(default_factory=list)
-    used_segments: int = 0
-    truncated: bool = False
+    chunks: int = 0
+    covered_segments: int = 0
+    total_segments: int = 0
+    error: str | None = None
+
+    @property
+    def truncated(self) -> bool:
+        return self.covered_segments < self.total_segments
 
 
 def _norm(value: str) -> str:
@@ -52,20 +57,64 @@ def _clean(value, limit: int) -> str:
     return " ".join(value.split())[:limit]
 
 
-def select_segments(
-    segments: list[dict], max_segments: int, max_chars: int = MAX_PROMPT_CHARS
-) -> tuple[list[dict], bool]:
-    """Take the leading segments that fit the prompt budget."""
-    chosen: list[dict] = []
+def plan_chunks(
+    segments: list[dict],
+    max_segments: int,
+    max_chars: int,
+    max_chunks: int,
+) -> tuple[list[list[dict]], int]:
+    """Split every segment into model-sized chunks; return (chunks, covered).
+
+    Cost stays bounded by ``max_chunks`` on purpose. A document larger than that
+    is processed up to the bound and the uncovered tail is reported, instead of
+    silently disappearing as it used to.
+    """
+    chunks: list[list[dict]] = []
+    current: list[dict] = []
     used = 0
     for segment in segments:
-        if len(chosen) >= max_segments:
-            return chosen, True
-        if used + len(segment["text"]) > max_chars and chosen:
-            return chosen, True
-        chosen.append(segment)
-        used += len(segment["text"])
-    return chosen, False
+        if len(chunks) >= max_chunks:
+            break
+        size = len(segment["text"])
+        if current and (len(current) >= max_segments or used + size > max_chars):
+            chunks.append(current)
+            current, used = [], 0
+            if len(chunks) >= max_chunks:
+                break
+        current.append(segment)
+        used += size
+    if current and len(chunks) < max_chunks:
+        chunks.append(current)
+    return chunks, sum(len(chunk) for chunk in chunks)
+
+
+def merge(concepts: list[dict], relations: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Fold per-chunk output into one result: one concept, all of its evidence."""
+    merged: list[dict] = []
+    by_name: dict[str, dict] = {}
+    for concept in concepts:
+        key = _norm(concept["name"])
+        existing = by_name.get(key)
+        if existing is None:
+            by_name[key] = concept
+            merged.append(concept)
+            continue
+        for evidence in concept["evidence"]:
+            if evidence not in existing["evidence"]:
+                existing["evidence"].append(evidence)
+        if not existing.get("summary") and concept.get("summary"):
+            existing["summary"] = concept["summary"]
+        if not existing.get("aliases") and concept.get("aliases"):
+            existing["aliases"] = concept["aliases"]
+    seen: set[tuple[str, str, str]] = set()
+    unique_relations: list[dict] = []
+    for relation in relations:
+        signature = (_norm(relation["from"]), _norm(relation["to"]), relation["type"])
+        if signature in seen:
+            continue
+        seen.add(signature)
+        unique_relations.append(relation)
+    return merged, unique_relations
 
 
 def build_user_prompt(name: str, scope: str, segments: list[dict], limit: int) -> str:
@@ -155,7 +204,7 @@ def normalise(
                 "semanticKey": _clean(item.get("semanticKey"), 255),
                 "summary": _clean(item.get("summary"), 400) or evidence["quote"][:200],
                 "topic": _clean(item.get("topic"), 100),
-                "evidence": evidence,
+                "evidence": [evidence],
                 "matchedId": known.get(key),
             }
         )
@@ -191,13 +240,13 @@ def normalise(
                 "type": kind,
                 "explanation": _clean(item.get("explanation"), 400)
                 or evidence["quote"][:200],
-                "evidence": evidence,
+                "evidence": [evidence],
             }
         )
     return concepts, relations
 
 
-def extract(
+def extract_all(
     client: ChatModel,
     name: str,
     scope: str,
@@ -206,28 +255,64 @@ def extract(
     *,
     max_segments: int,
     max_concepts: int,
+    max_prompt_chars: int,
+    max_chunks: int,
+    on_chunk=None,
 ) -> ExtractedKnowledge:
-    selected, truncated = select_segments(segments, max_segments)
-    raw = client.complete_json(
-        SYSTEM_PROMPT.replace("{limit}", str(max_concepts)),
-        build_user_prompt(name, scope, selected, max_concepts),
-    )
-    names = {
-        _norm(item.get("name"))
-        for item in raw.get("concepts") or []
-        if isinstance(item, dict)
-    }
-    for item in raw.get("relations") or []:
-        if isinstance(item, dict):
-            names.add(_norm(item.get("from")))
-            names.add(_norm(item.get("to")))
+    """Run one request per chunk, then fold the results together.
+
+    Graph matching happens once over every name in every chunk, so a relation may
+    connect a concept found in chunk 3 to an existing node.
+    """
+    chunks, _planned = plan_chunks(segments, max_segments, max_prompt_chars, max_chunks)
+    raws: list[dict] = []
+    error: str | None = None
+    processed = 0
+    for number, chunk in enumerate(chunks, 1):
+        try:
+            raw = client.complete_json(
+                SYSTEM_PROMPT.replace("{limit}", str(max_concepts)),
+                build_user_prompt(name, scope, chunk, max_concepts),
+            )
+        except (ModelUnavailable, ModelOutputError) as exc:
+            if not raws:
+                raise
+            # Keep the chunks that already succeeded instead of discarding them.
+            hint = (
+                "（可能是输出被截断：可调小 LLM_MAX_CONCEPTS 或调大 LLM_MAX_TOKENS）"
+                if isinstance(exc, ModelOutputError)
+                else ""
+            )
+            error = f"第 {number}/{len(chunks)} 块失败：{exc}{hint}"
+            break
+        raws.append(raw)
+        processed += len(chunk)
+        if on_chunk:
+            on_chunk(number, len(chunks), processed)
+    names: set[str] = set()
+    for raw in raws:
+        for item in raw.get("concepts") or []:
+            if isinstance(item, dict):
+                names.add(_norm(item.get("name")))
+        for item in raw.get("relations") or []:
+            if isinstance(item, dict):
+                names.add(_norm(item.get("from")))
+                names.add(_norm(item.get("to")))
     known = match(sorted(name for name in names if name)) if match else {}
-    concepts, relations = normalise(raw, segments, known, max_concepts)
+    concepts: list[dict] = []
+    relations: list[dict] = []
+    for chunk, raw in zip(chunks, raws):
+        chunk_concepts, chunk_relations = normalise(raw, chunk, known, max_concepts)
+        concepts.extend(chunk_concepts)
+        relations.extend(chunk_relations)
+    merged_concepts, merged_relations = merge(concepts, relations)
     return ExtractedKnowledge(
-        concepts=concepts,
-        relations=relations,
-        used_segments=len(selected),
-        truncated=truncated,
+        concepts=merged_concepts,
+        relations=merged_relations,
+        chunks=len(raws),
+        covered_segments=processed,
+        total_segments=len(segments),
+        error=error,
     )
 
 
@@ -244,27 +329,31 @@ def store_candidates(
         )
     )
     for concept in result.concepts:
+        payload = {key: value for key, value in concept.items() if key != "evidence"}
         db.add(
             KnowledgeCandidate(
                 document_id=document.id,
                 kind="CONCEPT",
                 name=concept["name"],
-                payload=concept,
-                evidence=[concept["evidence"]],
+                payload=payload,
+                evidence=concept["evidence"],
                 matched_id=concept.get("matchedId"),
             )
         )
     for relation in result.relations:
+        payload = {key: value for key, value in relation.items() if key != "evidence"}
         db.add(
             KnowledgeCandidate(
                 document_id=document.id,
                 kind="RELATION",
                 name=f"{relation['from']} → {relation['to']}",
-                payload=relation,
-                evidence=[relation["evidence"]],
+                payload=payload,
+                evidence=relation["evidence"],
             )
         )
     document.extraction_status = "READY"
     document.extraction_error = None
     document.extracted_at = utcnow()
+    document.processed_segments = result.covered_segments
+    document.extraction_progress = 100
     return len(result.concepts), len(result.relations)

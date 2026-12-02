@@ -11,13 +11,17 @@ from datetime import timedelta
 
 from sqlalchemy import or_, select
 
-from app.extraction import extract, store_candidates
+from app.extraction import extract_all, store_candidates
 from app.extractors import ExtractionError, extract_text
 from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import Document, ParseTask, utcnow
 from app.tasks import enqueue
 
 logger = logging.getLogger(__name__)
+
+
+class TaskLost(Exception):
+    """Another worker owns the task now; stop without writing."""
 
 
 class TextWorker:
@@ -168,22 +172,30 @@ class TextWorker:
                     "正文尚未就绪，请先完成正文提取",
                 )
             document.extraction_status = "RUNNING"
+            document.extraction_progress = 0
+            document.processed_segments = 0
             db.commit()
             segments = list(document.segments)
             name, scope = document.name, document.scope
 
         match = self.graph.match_knowledge if self.graph else None
         try:
-            client = ChatModel(self.settings)
-            result = extract(
-                client,
+            result = extract_all(
+                ChatModel(self.settings),
                 name,
                 scope,
                 segments,
                 match,
                 max_segments=self.settings.llm_max_segments,
                 max_concepts=self.settings.llm_max_concepts,
+                max_prompt_chars=self.settings.llm_max_prompt_chars,
+                max_chunks=self.settings.llm_max_chunks,
+                on_chunk=lambda number, total, covered: self._on_chunk(
+                    task_id, document_id, claimed_attempt, number, total, covered
+                ),
             )
+        except TaskLost:
+            return True
         except (ModelUnavailable, ModelOutputError) as exc:
             return self._finish_extraction(
                 task_id, document_id, claimed_attempt, str(exc)
@@ -209,11 +221,65 @@ class TextWorker:
             ):
                 return True
             concepts, relations = store_candidates(db, document, result)
-            task.status, task.finished_at = "SUCCEEDED", utcnow()
-            document.stage = f"候选已生成（知识 {concepts} · 关系 {relations}）"
+            coverage = (
+                f"，仅处理前 {result.covered_segments}/{result.total_segments} 段"
+                if result.truncated
+                else f"，共 {result.chunks} 块"
+            )
+            if result.error:
+                task.status, task.error, task.finished_at = (
+                    "FAILED",
+                    result.error,
+                    utcnow(),
+                )
+                document.extraction_status = "FAILED"
+                document.extraction_error = result.error
+                document.extraction_progress = int(
+                    result.covered_segments * 100 / max(result.total_segments, 1)
+                )
+                document.stage = (
+                    f"部分完成（知识 {concepts} · 关系 {relations}{coverage}）"
+                )
+            else:
+                task.status, task.finished_at = "SUCCEEDED", utcnow()
+                document.stage = (
+                    f"候选已生成（知识 {concepts} · 关系 {relations}{coverage}）"
+                )
             document.updated_at = utcnow()
             db.commit()
         return True
+
+    def _on_chunk(
+        self,
+        task_id: str,
+        document_id: str,
+        claimed_attempt: int,
+        number: int,
+        total: int,
+        covered: int,
+    ) -> None:
+        """Publish progress and renew the lease between chunks.
+
+        Chunked extraction can outlive the 5 minute lease on a large document, so
+        the lease is extended at every boundary and a stolen task aborts at once.
+        """
+        with self.database.session_factory() as db:
+            task = db.scalar(
+                select(ParseTask).where(ParseTask.id == task_id).with_for_update()
+            )
+            document = db.get(Document, document_id)
+            if (
+                task is None
+                or task.status != "RUNNING"
+                or task.attempts != claimed_attempt
+            ):
+                raise TaskLost()
+            task.lease_until = utcnow() + timedelta(minutes=5)
+            if document is not None:
+                document.extraction_progress = int(number * 100 / total)
+                document.processed_segments = covered
+                document.stage = f"识别技术概念（第 {number}/{total} 块）"
+            db.commit()
 
     def _finish_extraction(
         self, task_id: str, document_id: str, claimed_attempt: int, error: str
