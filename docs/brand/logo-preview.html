@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>知序 · 标志预览</title>
+<style>
+  :root { --ink:#152b3a; --text:#203342; --muted:#586c7a; --border:#dce5eb; --rule:#e9eef2; --ground:#f3f6f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:36px 40px; background:var(--ground); color:var(--text);
+         font-family:'IBM Plex Sans','Microsoft YaHei',sans-serif; }
+  h1 { font-size:15px; font-weight:600; letter-spacing:.02em; margin:0 0 4px; }
+  .sub { font-size:12px; color:var(--muted); margin:0 0 24px; }
+  .hero { display:flex; align-items:center; gap:40px; padding:30px 36px; background:#fff;
+          border:1px solid var(--border); border-radius:10px; margin-bottom:18px; }
+  .hero img.mark { width:124px; height:124px; }
+  .hero .lock img { width:300px; display:block; }
+  .hero .lock p { margin:14px 0 0; font-size:11px; color:var(--muted); line-height:1.8; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  .card { background:#fff; border:1px solid var(--border); border-radius:10px; padding:20px 22px; }
+  .card h2, .dark h2 { font-size:10.5px; font-weight:600; color:var(--muted); letter-spacing:.07em; margin:0 0 18px; text-transform:uppercase; }
+  .sizes { display:flex; align-items:flex-end; gap:18px; }
+  .sizes figure { margin:0; text-align:center; }
+  .sizes figcaption { font:10px 'IBM Plex Mono',monospace; color:var(--muted); margin-top:8px; }
+  .dark { background:var(--ink); border-radius:10px; padding:20px 22px; }
+  .dark h2 { color:#8fa9b8; }
+  .dark .sizes figcaption { color:#97aebb; }
+  .stack { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; }
+  td { padding:7px 0; border-bottom:1px solid var(--rule); color:var(--muted); }
+  td:first-child { color:var(--text); width:16%; }
+  .swatches { display:flex; gap:10px; margin-top:16px; }
+  .sw { width:46px; height:46px; border-radius:6px; border:1px solid var(--border); }
+</style>
+</head>
+<body>
+  <h1>知序 · 知识工作室 — 标志方案</h1>
+  <p class="sub">基于知识图谱与大模型的计算机岗位校招面试准备辅助系统</p>
+
+  <div class="hero">
+    <img class="mark" src="logo-mark.svg" alt="知序 标志">
+    <div class="lock">
+      <img src="logo-lockup.svg" alt="知序 横版组合">
+      <p>核心节点用主色实心表示已入库知识点，三个描边节点表示由它延伸、尚未确认的关联。<br>连接线只画一层，不加箭头与装饰，保证 16px 下仍是一个「中心加三点」的清晰轮廓。</p>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>小尺寸 / Favicon</h2>
+      <div class="sizes">
+        <figure><img src="favicon-small.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+        <figure><img src="favicon-small.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+        <figure><img src="favicon-small.svg" width="24" height="24" alt=""><figcaption>24</figcaption></figure>
+        <figure><img src="favicon-small.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="card">
+      <h2>浅色底（主用）</h2>
+      <div class="sizes">
+        <figure><img src="logo-mark.svg" width="72" height="72" alt=""><figcaption>72</figcaption></figure>
+        <figure><img src="logo-mark-light.svg" width="72" height="72" alt=""><figcaption>白底版</figcaption></figure>
+        <figure><img src="logo-mark-mono.svg" width="56" height="56" alt=""><figcaption>单色</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="dark">
+    <h2>深色底</h2>
+    <div class="sizes">
+      <figure><img src="logo-mark-inverse.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      <figure><img src="logo-mark-inverse.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+      <figure><img src="logo-mark-inverse.svg" width="48" height="48" alt=""><figcaption>48</figcaption></figure>
+      <figure><img src="logo-mark-inverse.svg" width="32" height="32" alt=""><figcaption>32</figcaption></figure>
+      <figure><img src="logo-mark-inverse.svg" width="24" height="24" alt=""><figcaption>24</figcaption></figure>
+      <figure><img src="logo-mark-inverse.svg" width="16" height="16" alt=""><figcaption>16</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>规范</h2>
+    <table>
+      <tr><td>图形</td><td>1 个实心核心节点 + 3 个描边节点，120° 等分，直线连接；在 64×64 网格上绘制</td></tr>
+      <tr><td>圆角</td><td>底板 14（64 网格）、7（32 网格），与界面 8px 圆角同一比例</td></tr>
+      <tr><td>描边</td><td>1.5–1.6（64 网格），与界面图标 1.7px 同节奏；小尺寸加粗到 1.5 保证 16px 不糊</td></tr>
+      <tr><td>留白</td><td>节点距底板边缘 ≥ 9，四周均等；横版中文字与图形间距 20</td></tr>
+      <tr><td>禁用</td><td>不加渐变、投影、发光；不旋转；不改变节点数量与 120° 角度</td></tr>
+    </table>
+    <div class="swatches">
+      <div class="sw" style="background:#152b3a"></div>
+      <div class="sw" style="background:#7cd4d5"></div>
+      <div class="sw" style="background:#087e8b"></div>
+      <div class="sw" style="background:#203342"></div>
+      <div class="sw" style="background:#f3f6f8"></div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,72 @@
+{
+  "groups": {
+    "java:synchronized": "锁",
+    "java:concurrenthashmap-segment": "ConcurrentHashMap 实现",
+    "java:concurrenthashmap-treebin": "ConcurrentHashMap 实现",
+    "java:concurrenthashmap-forwardingnode": "ConcurrentHashMap 实现",
+    "java:concurrenthashmap-addcount": "ConcurrentHashMap 实现",
+    "java:concurrenthashmap-bucket-lock": "ConcurrentHashMap 实现"
+  },
+  "branches": {
+    "java:optimistic-lock": {"practice": ["java:cas"]},
+    "java:cas": {
+      "mechanism": ["java:cas-spin"],
+      "practice": ["java:atomicinteger", "java:atomicreference"],
+      "advanced": ["java:aba-problem"]
+    },
+    "java:aba-problem": {"practice": ["java:atomicstampedreference"]},
+    "java:reentrantlock": {
+      "practice": ["java:condition"],
+      "mechanism": ["java:fair-lock", "java:nonfair-lock"]
+    },
+    "java:aqs": {"mechanism": ["java:aqs-state", "java:clh-queue"]},
+    "java:synchronized": {
+      "mechanism": ["java:monitor", "java:monitorenter", "java:monitorexit", "java:mark-word"],
+      "advanced": ["java:lock-inflation", "java:lock-elision"]
+    },
+    "java:monitor": {"mechanism": ["java:objectmonitor", "java:object-notify", "java:object-notifyall"]},
+    "java:lock-inflation": {"mechanism": ["java:biased-locking", "java:lightweight-locking", "java:heavyweight-locking"]},
+    "java:jmm": {
+      "basics": ["java:jmm.main-memory", "java:jmm.local-memory", "java:atomicity", "java:visibility", "java:ordering"],
+      "mechanism": ["java:jmm.happens-before", "java:jmm.as-if-serial", "java:instruction-reordering", "java:memory-barrier"]
+    },
+    "java:memory-barrier": {"mechanism": ["java:memory-barrier.loadload", "java:memory-barrier.loadstore", "java:memory-barrier.storeload", "java:memory-barrier.storestore"]},
+    "java:thread": {"basics": ["java:daemon-thread", "java:user-thread"], "mechanism": ["os:context-switch"]},
+    "java:threadlocalmap": {"mechanism": ["java:threadlocalmap-entry", "java:thread.threadlocals", "algorithm:linear-probing"]},
+    "java:inheritablethreadlocal": {"mechanism": ["java:thread.inheritablethreadlocals"]},
+    "java:semaphore": {"practice": ["java:semaphore-acquire", "java:semaphore-release"]},
+    "java:exchanger": {"practice": ["java:exchanger-exchange"]},
+    "java:concurrenthashmap-segment": {"mechanism": ["java:concurrenthashmap-hashentry", "java:concurrenthashmap-segment-lock"]},
+    "java:concurrenthashmap-treebin": {"mechanism": ["java:concurrenthashmap-red-black-tree"]},
+    "java:threadpool": {"practice": ["java:threadpoolexecutor", "java:cpu-intensive-task", "java:io-intensive-task"]},
+    "java:threadpoolexecutor": {
+      "mechanism": ["java:threadpoolexecutor-corepoolsize", "java:threadpoolexecutor-maximumpoolsize", "java:threadpoolexecutor-keepalivetime", "java:rejectedexecutionhandler"],
+      "practice": ["java:executor-execute", "java:executor-submit", "java:threadpoolexecutor-shutdown", "java:threadpoolexecutor-shutdownnow"],
+      "advanced": ["java:threadpoolexecutor-afterexecute", "java:threadpoolexecutor-setcorepoolsize", "java:threadpoolexecutor-setmaximumpoolsize"]
+    },
+    "java:rejectedexecutionhandler": {
+      "practice": ["java:threadpoolexecutor-abortpolicy", "java:threadpoolexecutor-callerrunspolicy", "java:threadpoolexecutor-discardoldestpolicy", "java:threadpoolexecutor-discardpolicy"]
+    },
+    "java:concurrent.forkjoin-framework": {
+      "practice": ["java:concurrent.forkjoinpool", "java:concurrent.forkjointask"],
+      "mechanism": ["java:concurrent.work-stealing"]
+    },
+    "java:concurrent.forkjointask": {"practice": ["java:concurrent.recursiveaction", "java:concurrent.recursivetask"]},
+    "design-pattern:singleton": {"practice": ["java:double-checked-locking"]},
+    "java:throwable": {"basics": ["java:error", "java:exception"]},
+    "java:exception": {"basics": ["java:checked-exception", "java:runtime-exception"]},
+    "java:reflection": {"mechanism": ["java:class-object"], "practice": ["java:dynamic-proxy"]},
+    "java:class-object": {"practice": ["java:reflect-constructor", "java:reflect-field", "java:reflect-method"]},
+    "java:serialization": {"mechanism": ["java:serialversionuid"], "practice": ["java:serializable", "java:transient"]},
+    "java:string": {"mechanism": ["java:string-constant-pool"], "practice": ["java:string-intern"]},
+    "redis:persistence": {"mechanism": ["redis:rdb", "redis:aof", "redis:hybrid-persistence"]},
+    "redis:aof": {"mechanism": ["redis:aof-rewrite", "redis:appendfsync"], "practice": ["redis:bgrewriteaof"]},
+    "redis:appendfsync": {"practice": ["redis:appendfsync-always", "redis:appendfsync-everysec", "redis:appendfsync-no"]},
+    "redis:rdb": {"practice": ["redis:rdb-bgsave", "redis:rdb-save"]},
+    "datastructure:bloom-filter": {"mechanism": ["redis:bloom_filter:bit_array", "redis:bloom_filter:hash_function", "redis:bloom_filter:false_positive"]},
+    "mysql:transaction": {"mechanism": ["mysql:mvcc"]},
+    "mysql:index": {"mechanism": ["mysql:b_plus_tree_index", "mysql:b_plus_tree", "mysql:back_to_table"], "practice": ["mysql:leftmost_prefix"]},
+    "mysql:redo_log": {"mechanism": ["mysql:wal", "mysql:checkpoint", "mysql:lsn"]},
+    "mysql:binlog": {"mechanism": ["mysql:binlog-row", "mysql:binlog-statement", "mysql:binlog-mixed"], "practice": ["mysql:sync-binlog"]}
+  }
+}

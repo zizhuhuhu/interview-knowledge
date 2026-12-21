@@ -1,44 +1,48 @@
 import { computed, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { ApiError, request, getAccessToken, setAccessToken } from '../api/client'
-
-export interface AdminUser { id: string; username: string; displayName: string; role: string }
-interface AuthResult { user: AdminUser; accessToken: string; tokenType: string; expiresIn: number }
+import { ApiError, request, setAccessToken, notifyLoggedOut, type AdminUser, type AuthResult } from '../api/client'
+export type { AdminUser } from '../api/client'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = shallowRef<AdminUser | null>(null)
-  const ready = shallowRef(false)
-  const error = shallowRef('')
-  let pending: Promise<void> | null = null
+  const ready = shallowRef(false), error = shallowRef('')
+  let pending: Promise<void> | null = null, generation=0
   const isAuthenticated = computed(() => user.value?.role === 'admin')
-  function clear() { user.value = null; setAccessToken(''); ready.value = true }
-  function accept(result: AuthResult) { user.value = result.user; setAccessToken(result.accessToken); ready.value = true }
+  function clear() { generation++;user.value=null;setAccessToken('');ready.value=true }
+  function accept(result: AuthResult) { generation++;user.value=result.user;setAccessToken(result.accessToken,result.expiresIn);ready.value=true }
   async function ensure() {
-    if (ready.value) return
-    if (!getAccessToken()) { clear(); return }
-    if (!pending) pending = (async () => {
-      try { const result=await request<{user:AdminUser}>('/auth/me');user.value=result.user;ready.value=true;error.value='' }
-      catch (cause) {
-        clear()
-        if (!(cause instanceof ApiError) || cause.status !== 401) error.value = cause instanceof Error ? cause.message : '连接失败'
-      } finally { pending = null }
-    })()
+    if(ready.value)return
+    if(!pending){
+      const expected=generation
+      pending=(async()=>{
+        try{
+          const result=await request<{user:AdminUser}>('/auth/me')
+          if(expected===generation){user.value=result.user;ready.value=true;error.value=''}
+        }catch(cause){
+          if(expected!==generation)return
+          if(cause instanceof ApiError&&cause.status===401){clear();error.value=''}
+          else {error.value=cause instanceof Error?cause.message:'连接失败';ready.value=false}
+        }finally{pending=null}
+      })()
+    }
     await pending
   }
-  async function login(username: string, password: string) {
-    const result = await request<AuthResult>('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
+  async function login(username:string,password:string) {
+    generation++
+    const result=await request<AuthResult>('/auth/login',{method:'POST',body:JSON.stringify({username,password})})
     accept(result)
-    if (!isAuthenticated.value) { await logout(); throw new ApiError(403, 'ADMIN_REQUIRED', '当前账号没有管理权限') }
-    error.value = ''
+    if(!isAuthenticated.value){await logout();throw new ApiError(403,'ADMIN_REQUIRED','当前账号没有管理权限')}
+    error.value=''
   }
   async function logout() {
-    try { await request<void>('/auth/logout', { method: 'POST' }) }
-    catch (cause) { if (!(cause instanceof ApiError) || cause.status !== 401) throw cause }
+    generation++
+    try{await request<void>('/auth/logout',{method:'POST'})}
+    catch(cause){if(!(cause instanceof ApiError)||cause.status!==401)throw cause}
     clear()
   }
-  async function changePassword(currentPassword: string, newPassword: string) {
-    await request<void>('/auth/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) })
-    clear()
+  async function changePassword(currentPassword:string,newPassword:string) {
+    await request<void>('/auth/password',{method:'POST',body:JSON.stringify({currentPassword,newPassword})})
+    clear();notifyLoggedOut()
   }
-  return { user, ready, error, isAuthenticated, ensure, login, logout, clear, changePassword }
+  return {user,ready,error,isAuthenticated,ensure,login,logout,clear,changePassword}
 })

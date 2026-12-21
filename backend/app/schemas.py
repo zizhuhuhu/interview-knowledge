@@ -59,6 +59,8 @@ class KnowledgeInput(Schema):
     aliases: str = Field(default="", max_length=500)
     scope: str = Field(default="Java", max_length=100)
     topic: str = Field(default="", max_length=100)
+    section_path: str = Field(default="", max_length=1000)
+    topic_order: int = Field(default=10000, ge=0, le=10000)
     summary: str = Field(min_length=1, max_length=2000)
     content: str = Field(default="", max_length=50000)
     applicability: str = Field(default="", max_length=500)
@@ -66,9 +68,28 @@ class KnowledgeInput(Schema):
     status: Status = "DRAFT"
 
 
+class SourceHighlight(Schema):
+    document_id: str
+    document_name: str
+    heading: str
+    locator: str
+
+
+class DocumentKnowledgePath(Schema):
+    document_id: str
+    document_name: str
+    scope: str
+    path: list[str]
+    order: list[int]
+    source_section: str
+    reference: bool = False
+
+
 class KnowledgeView(KnowledgeInput):
     id: str
     updated_at: str
+    source_highlights: list[SourceHighlight] = Field(default_factory=list)
+    document_paths: list[DocumentKnowledgePath] = Field(default_factory=list)
 
 
 class RelationInput(Schema):
@@ -81,8 +102,20 @@ class RelationInput(Schema):
     status: Status = "PUBLISHED"
 
 
+class RelationOrigin(Schema):
+    document_id: str
+    origin: str
+
+
 class RelationView(RelationInput):
     id: str
+    source_origins: list[RelationOrigin] = Field(default_factory=list)
+
+
+class DocumentUpdate(Schema):
+    name: str = Field(min_length=1, max_length=200)
+    scope: str = Field(default="", max_length=100)
+    description: str = Field(default="", max_length=2000)
 
 
 class DocumentView(Schema):
@@ -91,6 +124,8 @@ class DocumentView(Schema):
     type: str = "上传文档"
     size: str
     byte_size: int
+    storage_backend: str = "local"
+    has_cover: bool = False
     scope: str
     description: str
     status: str
@@ -105,6 +140,7 @@ class DocumentView(Schema):
     extraction_error: str | None = None
     extraction_progress: int = 0
     processed_segments: int = 0
+    learning_busy: bool = False
 
 
 class TaskView(Schema):

@@ -49,6 +49,12 @@ class ApproveInput(Schema):
     publish: bool = True
 
 
+class BatchApproveInput(ApproveInput):
+    candidate_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] | None = (
+        Field(default=None, min_length=1, max_length=500)
+    )
+
+
 class RejectInput(Schema):
     reason: str = Field(default="", max_length=500)
 
@@ -88,8 +94,10 @@ def candidate_view(candidate: KnowledgeCandidate) -> CandidateView:
     )
 
 
-def load_document(db, document_id: str) -> Document:
-    document = db.get(Document, document_id)
+def load_document(db, document_id: str, *, lock: bool = False) -> Document:
+    document = db.get(
+        Document, document_id, with_for_update=lock, populate_existing=lock
+    )
     if document is None or document.deleted_at:
         raise AppError(404, "NOT_FOUND", "文档不存在")
     return document
@@ -103,6 +111,13 @@ def load_candidate(db, candidate_id: str, *, lock: bool = False) -> KnowledgeCan
     if candidate is None:
         raise AppError(404, "NOT_FOUND", "候选不存在")
     return candidate
+
+
+def learning_schema(request: Request) -> str | None:
+    settings = request.app.state.settings
+    if settings.learning_enabled and settings.learning_generation_enabled:
+        return settings.learning_schema
+    return None
 
 
 @router.get("/documents/{document_id}/candidates")
@@ -146,6 +161,7 @@ def list_candidates(
 def approve_one(
     candidate_id: str,
     payload: ApproveInput,
+    request: Request,
     db: Db,
     repo: Graph,
     actor: Admin,
@@ -153,7 +169,7 @@ def approve_one(
     candidate = load_candidate(db, candidate_id, lock=True)
     if candidate.status == "REJECTED":
         raise AppError(409, "CANDIDATE_REJECTED", "该候选已被驳回，请重新抽取")
-    document = load_document(db, candidate.document_id)
+    document = load_document(db, candidate.document_id, lock=True)
     if candidate.status == "PENDING":
         approve(
             db,
@@ -162,6 +178,7 @@ def approve_one(
             candidate,
             publish=payload.publish,
             actor_id=actor.user.id,
+            learning_schema=learning_schema(request),
         )
         audit(
             db,
@@ -192,46 +209,58 @@ def reject_one(
 @router.post("/documents/{document_id}/candidates/approve")
 def approve_all(
     document_id: str,
-    payload: ApproveInput,
+    payload: BatchApproveInput,
+    request: Request,
     db: Db,
     repo: Graph,
     actor: Admin,
 ) -> BulkResult:
-    """Approve every pending concept and text-backed relation in one go.
-
-    Semantic expansion relations are deliberately skipped: they are inferred from
-    definitions rather than quoted from a sentence, so each one needs its own
-    decision.
-    """
-    document = load_document(db, document_id)
-    skipped = db.scalar(
-        select(func.count())
-        .select_from(KnowledgeCandidate)
-        .where(
-            KnowledgeCandidate.document_id == document_id,
-            KnowledgeCandidate.status == "PENDING",
-            KnowledgeCandidate.origin == "EXPAND",
-        )
-    )
-    pending = db.scalars(
-        select(KnowledgeCandidate.id)
-        .where(
-            KnowledgeCandidate.document_id == document_id,
-            KnowledgeCandidate.status == "PENDING",
-            KnowledgeCandidate.origin != "EXPAND",
-        )
-        .order_by(
+    """Review source candidates by default, or an explicit selection of inferred relations."""
+    load_document(db, document_id)
+    scope = KnowledgeCandidate.document_id == document_id
+    inferred = KnowledgeCandidate.origin == "EXPAND"
+    pending_only = KnowledgeCandidate.status == "PENDING"
+    query = select(KnowledgeCandidate.id, KnowledgeCandidate.name).where(scope)
+    if payload.candidate_ids is None:
+        skipped = db.scalar(
+            select(func.count())
+            .select_from(KnowledgeCandidate)
+            .where(scope, pending_only, inferred)
+        ) or 0
+        query = query.where(pending_only, ~inferred)
+    else:
+        ids = set(payload.candidate_ids)
+        selected = db.execute(
+            select(KnowledgeCandidate.id, KnowledgeCandidate.status).where(
+                scope,
+                inferred,
+                KnowledgeCandidate.kind == "RELATION",
+                KnowledgeCandidate.id.in_(ids),
+            )
+        ).all()
+        if len(selected) != len(ids):
+            raise AppError(422, "INVALID_EXPANSION_SELECTION", "请选择当前文档的补充关系")
+        pending_ids = [row.id for row in selected if row.status == "PENDING"]
+        skipped = len(ids) - len(pending_ids)
+        query = query.where(KnowledgeCandidate.id.in_(pending_ids))
+    pending = db.execute(
+        query.order_by(
             KnowledgeCandidate.kind,
             KnowledgeCandidate.importance.desc(),
             KnowledgeCandidate.created_at,
+            KnowledgeCandidate.id,
         )
     ).all()
     approved, blocked = 0, []
-    for candidate_id in pending:
-        candidate = load_candidate(db, candidate_id, lock=True)
-        if candidate.status != "PENDING":
-            continue
+    schema = learning_schema(request)
+    for candidate_id, name in pending:
         try:
+            candidate = load_candidate(db, candidate_id, lock=True)
+            if candidate.status != "PENDING":
+                skipped += 1
+                db.rollback()
+                continue
+            document = load_document(db, document_id, lock=True)
             approve(
                 db,
                 repo,
@@ -239,6 +268,7 @@ def approve_all(
                 candidate,
                 publish=payload.publish,
                 actor_id=actor.user.id,
+                learning_schema=schema,
             )
             # The graph write is already committed by GraphRepository, so commit the
             # record with it. One bad candidate must not roll back the whole batch.
@@ -255,18 +285,18 @@ def approve_all(
                 again.reviewed_at = utcnow()
                 db.commit()
             blocked.append(
-                {"id": candidate.id, "name": candidate.name, "message": error.message}
+                {"id": candidate_id, "name": name, "message": error.message}
             )
         except Neo4jError:
             db.rollback()
             blocked.append(
                 {
-                    "id": candidate.id,
-                    "name": candidate.name,
+                    "id": candidate_id,
+                    "name": name,
                     "message": "图谱写入冲突，已跳过",
                 }
             )
     if approved:
         audit(db, actor.user.id, "candidate.approve.bulk", document_id)
         db.commit()
-    return BulkResult(approved=approved, skipped=skipped or 0, blocked=blocked)
+    return BulkResult(approved=approved, skipped=skipped, blocked=blocked)

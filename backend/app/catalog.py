@@ -7,7 +7,10 @@ from app.auth import Admin, require_admin
 from app.dependencies import Db
 from app.errors import AppError
 from app.graph import GraphRepository, public_data
+from app.highlights import knowledge_highlights
+from app.knowledge_structure import knowledge_paths
 from app.models import Document
+from app.relation_origins import relation_origins
 from app.schemas import (
     KnowledgeInput,
     KnowledgeView,
@@ -100,8 +103,20 @@ def list_knowledge(
         ids=ids,
         missing=missing,
     )
+    highlights = knowledge_highlights(db, rows, document_id)
+    paths = knowledge_paths(db, rows, document_id)
     return Page(
-        items=[public_data(row, KnowledgeView) for row in rows],
+        items=[
+            public_data(
+                {
+                    **row,
+                    "sourceHighlights": highlights.get(row["id"], []),
+                    "documentPaths": paths.get(row["id"], []),
+                },
+                KnowledgeView,
+            )
+            for row in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -118,16 +133,34 @@ def create_knowledge(
 
 
 @router.get("/knowledge/{resource_id}")
-def knowledge_detail(resource_id: str, repo: Graph) -> KnowledgeView:
-    return public_data(repo.get("Knowledge", resource_id), KnowledgeView)
+def knowledge_detail(resource_id: str, repo: Graph, db: Db) -> KnowledgeView:
+    row = repo.get("Knowledge", resource_id)
+    highlights = knowledge_highlights(db, [row])
+    paths = knowledge_paths(db, [row])
+    return public_data(
+        {
+            **row,
+            "sourceHighlights": highlights.get(resource_id, []),
+            "documentPaths": paths.get(resource_id, []),
+        },
+        KnowledgeView,
+    )
 
 
 @router.put("/knowledge/{resource_id}")
 def update_knowledge(
-    resource_id: str, payload: KnowledgeInput, repo: Graph, actor: Admin
+    resource_id: str, payload: KnowledgeInput, repo: Graph, actor: Admin, db: Db
 ) -> KnowledgeView:
+    row = repo.save_knowledge(resource_id, payload, actor.user.id, False)
+    highlights = knowledge_highlights(db, [row])
+    paths = knowledge_paths(db, [row])
     return public_data(
-        repo.save_knowledge(resource_id, payload, actor.user.id, False), KnowledgeView
+        {
+            **row,
+            "sourceHighlights": highlights.get(resource_id, []),
+            "documentPaths": paths.get(resource_id, []),
+        },
+        KnowledgeView,
     )
 
 
@@ -139,14 +172,21 @@ def delete_knowledge(resource_id: str, repo: Graph, actor: Admin) -> None:
 @router.get("/relations")
 def list_relations(
     repo: Graph,
+    db: Db,
     page: PageNumber = 1,
     page_size: PageSize = 100,
     q: Search = "",
     type: str = "",
 ) -> Page[RelationView]:
     rows, total = repo.list_relations(page, page_size, q=q, kind=type)
+    origins = relation_origins(db, rows)
     return Page(
-        items=[public_data(row, RelationView) for row in rows],
+        items=[
+            public_data(
+                {**row, "sourceOrigins": origins.get(row["id"], [])}, RelationView
+            )
+            for row in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -162,16 +202,22 @@ def create_relation(payload: RelationInput, repo: Graph, actor: Admin) -> Relati
 
 @router.put("/relations/{resource_id}")
 def update_relation(
-    resource_id: str, payload: RelationInput, repo: Graph, actor: Admin
+    resource_id: str, payload: RelationInput, repo: Graph, actor: Admin, db: Db
 ) -> RelationView:
+    row = repo.save_relation(resource_id, payload, actor.user.id, False)
+    origins = relation_origins(db, [row])
     return public_data(
-        repo.save_relation(resource_id, payload, actor.user.id, False), RelationView
+        {**row, "sourceOrigins": origins.get(resource_id, [])}, RelationView
     )
 
 
 @router.get("/relations/{resource_id}")
-def relation_detail(resource_id: str, repo: Graph) -> RelationView:
-    return public_data(repo.get_relation(resource_id), RelationView)
+def relation_detail(resource_id: str, repo: Graph, db: Db) -> RelationView:
+    row = repo.get_relation(resource_id)
+    origins = relation_origins(db, [row])
+    return public_data(
+        {**row, "sourceOrigins": origins.get(resource_id, [])}, RelationView
+    )
 
 
 @router.delete("/relations/{resource_id}", status_code=204)

@@ -1,0 +1,243 @@
+{
+  "policyVersion": "redis.curriculum.v2.comparison-1",
+  "technologyVersion": "redis7",
+  "concepts": [
+    {
+      "semanticKey": "redis:redis",
+      "name": "Redis",
+      "peers": [
+        {
+          "semanticKey": "mysql:mysql",
+          "name": "MySQL",
+          "priority": "CORE",
+          "reasonCodes": [
+            "DATABASE_MODEL_CONTRAST"
+          ],
+          "axes": [
+            "数据模型",
+            "主要存储介质",
+            "事务与查询能力",
+            "典型使用场景"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:persistence",
+      "name": "Redis 持久化",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:replication",
+      "name": "Redis 主从复制",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:sentinel",
+      "name": "哨兵",
+      "referenceUrls": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/"
+      ],
+      "peers": [
+        {
+          "semanticKey": "redis:cluster",
+          "name": "Redis Cluster",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_GOAL_ALTERNATIVE"
+          ],
+          "axes": [
+            "故障发现方式",
+            "数据分片",
+            "扩容与运维成本",
+            "选型建议"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:cluster",
+      "name": "Redis Cluster",
+      "referenceUrls": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/"
+      ],
+      "peers": [
+        {
+          "semanticKey": "redis:sentinel",
+          "name": "哨兵",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_GOAL_ALTERNATIVE"
+          ],
+          "axes": [
+            "分片能力",
+            "故障转移",
+            "客户端要求",
+            "选型建议"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "cache:breakdown",
+      "name": "缓存击穿",
+      "peers": [
+        {
+          "semanticKey": "cache:penetration",
+          "name": "缓存穿透",
+          "priority": "CORE",
+          "reasonCodes": [
+            "CACHE_FAILURE_PATTERN"
+          ],
+          "axes": [
+            "触发原因",
+            "请求特征",
+            "治理手段"
+          ]
+        },
+        {
+          "semanticKey": "cache:avalanche",
+          "name": "缓存雪崩",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CACHE_FAILURE_PATTERN"
+          ],
+          "axes": [
+            "影响范围",
+            "发生条件",
+            "预防与恢复"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "cache:consistency",
+      "name": "缓存与数据库一致性",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:hot_key",
+      "name": "热Key",
+      "peers": [
+        {
+          "semanticKey": "redis:big_key",
+          "name": "大Key",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_PROBLEM_CATEGORY"
+          ],
+          "axes": [
+            "成因",
+            "对延迟与带宽的影响",
+            "治理手段"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:big_key",
+      "name": "大Key",
+      "peers": [
+        {
+          "semanticKey": "redis:hot_key",
+          "name": "热Key",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_PROBLEM_CATEGORY"
+          ],
+          "axes": [
+            "成因",
+            "对延迟与带宽的影响",
+            "治理手段"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:eviction-policy",
+      "name": "内存淘汰策略",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:dict",
+      "name": "Redis 字典",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:zset",
+      "name": "有序集合",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:quicklist",
+      "name": "List 底层结构",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:multi",
+      "name": "Redis 事务",
+      "peers": [
+        {
+          "semanticKey": "redis:lua",
+          "name": "Lua 脚本",
+          "priority": "CORE",
+          "reasonCodes": [
+            "ATOMIC_EXECUTION_ALTERNATIVE"
+          ],
+          "axes": [
+            "执行原子性",
+            "条件逻辑表达",
+            "失败与回滚能力"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:lua",
+      "name": "Lua 脚本",
+      "peers": [
+        {
+          "semanticKey": "redis:multi",
+          "name": "Redis 事务",
+          "priority": "CORE",
+          "reasonCodes": [
+            "ATOMIC_EXECUTION_ALTERNATIVE"
+          ],
+          "axes": [
+            "执行原子性",
+            "条件逻辑表达",
+            "失败与回滚能力"
+          ]
+        },
+        {
+          "semanticKey": "redis:pipeline",
+          "name": "Pipeline",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "ROUND_TRIP_OPTIMIZATION"
+          ],
+          "axes": [
+            "减少网络往返",
+            "执行原子性",
+            "适用场景"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "redis:distributed-lock",
+      "name": "分布式锁",
+      "peers": []
+    },
+    {
+      "semanticKey": "middleware:message_queue",
+      "name": "消息队列",
+      "peers": []
+    },
+    {
+      "semanticKey": "redis:rate-limit",
+      "name": "限流",
+      "peers": []
+    }
+  ]
+}

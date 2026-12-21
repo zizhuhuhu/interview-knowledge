@@ -6,8 +6,8 @@
 后端说明 backend/README.md
 
 前端已接入 /api/v1/auth 和 /api/v1/admin。
-登录、退出、JWT 恢复、密码修改、401 跳转及管理页路由守卫已实现。
-账号使用 JWT Bearer；JWT 保存到内存及当前标签页 sessionStorage，不使用 Cookie Session。原文件下载同样携带 Authorization。初始账号/密码为 admin/admin。
+登录、双 JWT 自动刷新、退出、密码修改及管理页路由守卫已实现。
+Access JWT 默认 15 分钟，保存在内存及当前标签页 sessionStorage；Refresh JWT 默认 7 天，仅放在 HttpOnly Cookie，不使用 Cookie Session。请求自动续期，401 后至多重试一次，并发请求共用刷新；网络失败保留凭证，失效后才跳转登录。原文预览、上传和下载复用此机制。初始账号/密码为 admin/admin。
 知识、关系、来源读取并写入 Neo4j；文档、任务读取并写入 MySQL。
 原有示例浏览器缓存不再参与页面数据，也不会自动导入数据库。
 

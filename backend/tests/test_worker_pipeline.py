@@ -1,13 +1,14 @@
-"""End-to-end pipeline inside the test client: upload, extract text, model, review."""
+"""End-to-end pipeline: upload, extract text, and automatically ingest model output."""
 
 import re
 
+from conftest import login
 from pydantic import SecretStr
+from test_candidates import FakeGraph
 
+from app.expansion import ExpansionResult
 from app.models import Document
 from app.worker import TextWorker
-from conftest import login
-from test_candidates import FakeGraph
 
 MARKDOWN = """## 并发
 
@@ -87,13 +88,29 @@ class ChunkModel:
         }
 
 
-def test_upload_extract_and_review(api, monkeypatch):
+def test_upload_extract_and_auto_ingest(api, monkeypatch):
     client, db, settings = api
     headers = login(client)
     settings.llm_base_url = "http://model.test/v1"
     settings.llm_api_key = SecretStr("stub")
     settings.llm_model = "stub"
     monkeypatch.setattr("app.worker.ChatModel", FakeModel)
+    monkeypatch.setattr(
+        "app.worker.expand",
+        lambda *args, **kwargs: ExpansionResult(
+            relations=[
+                {
+                    "from": "Condition",
+                    "to": "AQS",
+                    "type": "REQUIRES",
+                    "explanation": "Condition 依赖 AQS",
+                    "evidence": [],
+                    "level": 1,
+                }
+            ],
+            levels=1,
+        ),
+    )
     graph = FakeGraph()
     client.app.state.graph = graph
 
@@ -117,29 +134,31 @@ def test_upload_extract_and_review(api, monkeypatch):
         assert len(document.segments) == 2  # heading block + paragraph
 
     pending = client.get(
-        f"/api/v1/admin/documents/{document_id}/candidates", headers=headers
+        f"/api/v1/admin/documents/{document_id}/candidates",
+        params={"status": "PENDING"},
+        headers=headers,
     ).json()
-    assert pending["total"] == 3
-    assert {item["name"] for item in pending["items"]} == {
+    assert pending["total"] == 0
+
+    ingested = client.get(
+        f"/api/v1/admin/documents/{document_id}/candidates",
+        params={"status": "APPROVED"},
+        headers=headers,
+    ).json()
+    assert ingested["total"] == 4
+    assert {item["name"] for item in ingested["items"] if item["kind"] == "CONCEPT"} == {
         "AQS",
         "Condition",
-        "Condition → AQS",
     }
-
-    result = client.post(
-        f"/api/v1/admin/documents/{document_id}/candidates/approve",
-        json={"publish": True},
-        headers=headers,
-    )
-    assert result.json()["approved"] == 3, result.text
-    assert len(graph.knowledge) == 2 and len(graph.relations) == 1
+    assert any(item["origin"] == "EXPAND" for item in ingested["items"])
+    assert len(graph.knowledge) == 2 and len(graph.relations) == 2
 
     detail = client.get(
         f"/api/v1/admin/documents/{document_id}", headers=headers
     ).json()
     assert detail["extractionStatus"] == "READY"
     assert detail["segments"] == 2
-    assert len(detail["knowledgeIds"]) == 2 and len(detail["relationIds"]) == 1
+    assert len(detail["knowledgeIds"]) == 2 and len(detail["relationIds"]) == 2
 
 
 def test_large_document_is_extracted_chunk_by_chunk(api, monkeypatch):
@@ -179,11 +198,19 @@ def test_large_document_is_extracted_chunk_by_chunk(api, monkeypatch):
         assert "共 7 块" in document.stage
 
     candidates = client.get(
-        f"/api/v1/admin/documents/{document_id}/candidates", headers=headers
+        f"/api/v1/admin/documents/{document_id}/candidates",
+        params={"status": "APPROVED"},
+        headers=headers,
     ).json()
     assert candidates["total"] == 7
+    assert client.get(
+        f"/api/v1/admin/documents/{document_id}/candidates",
+        params={"status": "PENDING"},
+        headers=headers,
+    ).json()["total"] == 0
     names = {item["name"] for item in candidates["items"]}
     assert names == {f"Term{index}" for index in range(1, 21, 3)}
+    assert len(graph.knowledge) == 7
 
 
 def test_extraction_is_skipped_without_model_config(api, monkeypatch):

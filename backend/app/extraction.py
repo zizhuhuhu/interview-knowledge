@@ -1,19 +1,20 @@
-"""Turn document text into reviewable knowledge candidates.
+"""Turn document text into validated knowledge candidates for graph ingestion.
 
 Two rules shape this module:
 
-1. The model only proposes. ``app.review`` is the only place that writes the
-   public graph, and only after an administrator confirms the candidate.
-2. Every concept and relation must carry a verbatim quote that exists in a stored
-   segment. Quotes that cannot be found are dropped, which is what keeps
-   "原文及位置" honest instead of decorative.
+1. Model output is normalized before it can reach the public graph.
+2. Every extracted concept and relation must carry a verbatim quote that exists
+   in a stored segment. Quotes that cannot be found are dropped, which keeps
+   "原文及位置" grounded in the source document.
 """
 
 from dataclasses import dataclass, field
 
+from app.comparison_evidence import comparison_groups, comparison_headings, explicit_comparison
 from app.graph import TYPES
 from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import Document, KnowledgeCandidate, utcnow
+from app.outline import chapter_contexts, classify_concepts
 
 MAX_QUOTE = 300
 
@@ -26,17 +27,21 @@ SYSTEM_PROMPT = """你是计算机领域知识图谱构建助手，为校招面�
 1. name 必须是原文中真实出现的术语，保留原文写法，不要翻译或改写。
 2. quote 必须是原文的逐字摘录，不超过 60 字，不得改写、拼接或概括；segment 是这段文字所在的片段编号。
 3. summary 用一句话给出定义，不超过 80 字，只能依据原文。
-4. semanticKey 用小写英文，形如 java:java.util.hashmap，无法确定时留空。
+4. semanticKey 用技术命名空间和小写英文，如 java:java.util.hashmap、mysql:replication、redis:replication，无法确定时留空。同名的不同概念分别命名，例如 Redis 的「集合」和「SET 命令」分别使用 redis:set 和 redis:set-command，关系端点也用能区分两者的名称。
 5. importance 是 0 到 1 的重要度，按校招面试权重判断：被反复讲解、有独立定义、
    常被追问原理、有明确应用场景的给 0.7 以上；只是顺带提到的名词给 0.3 以下。
 6. relations 的 type 只能是 IS_A、PART_OF、USES、REQUIRES、CONTRASTS_WITH：
    IS_A 表示一种/属于，PART_OF 表示组成部分，USES 表示使用了某机制或组件，
-   REQUIRES 表示实现或运行依赖某个前置条件，CONTRASTS_WITH 表示容易混淆的对照。
+   REQUIRES 表示实现或运行依赖某个前置条件，CONTRASTS_WITH 表示原文直接比较两个有共同分析维度的概念。对比关系的引文需出现双方和明确的对比措辞。实现机制、组成部分和结果属性使用对应的关系类型。
 7. 关系的 from 与 to 必须是原文中出现过的技术名词，可以不作为概念单独输出。
    原文出现「X 是 Y 的一种」「X 依赖 Y」「X 通过 Y 实现」「X 与 Y 的区别」这类
    明确表述时必须输出对应关系，不要因为两个词分处不同段落而省略。
 8. 只提取与计算机技术面试相关的概念；不确定的宁可不输出。
-9. 最多提取 {limit} 个概念。"""
+9. 最多提取 {limit} 个概念。
+10. 若提供文档主主题目录，topic 必须从目录中选择，不得把小节、问题、术语另建为同级主题。
+    保留有独立定义的概念及它们的联系；不要为增加数量拆出没有独立含义的零碎节点。
+11. 原文明确说明组成关系时，PART_OF 的 from 是组成部分，to 是整体，引用能体现该归属的原句。
+    实现中用到的机制使用 USES，依赖使用 REQUIRES。两个名词出现在同一个章节，只说明它们共享章节背景。"""
 
 
 @dataclass
@@ -148,6 +153,8 @@ def build_user_prompt(name: str, scope: str, segments: list[dict], limit: int) -
     ]
     for segment in segments:
         lines.append(f"【片段 {segment['index']}｜{segment['locator']}】")
+        if segment.get("chapter"):
+            lines.append(f"所属主主题：{segment['chapter']}")
         lines.append(segment["text"])
         lines.append("")
     return "\n".join(lines)
@@ -218,16 +225,17 @@ def normalise_concepts(
             )
             if alias and _norm(alias) in document_text
         )
+        semantic_key = _clean(item.get("semanticKey"), 255)
         concepts.append(
             {
                 "name": name,
                 "aliases": aliases,
-                "semanticKey": _clean(item.get("semanticKey"), 255),
+                "semanticKey": semantic_key,
                 "summary": _clean(item.get("summary"), 400) or evidence["quote"][:200],
                 "topic": _clean(item.get("topic"), 100),
                 "importance": _score(item.get("importance")),
                 "evidence": [evidence],
-                "matchedId": known.get(key),
+                "matchedId": known.get(_norm(semantic_key) if semantic_key else key),
             }
         )
     return concepts
@@ -245,6 +253,7 @@ def normalise_relations(
     """
     relations: list[dict] = []
     pair_seen: set[tuple[str, str, str]] = set()
+    source_headings = comparison_headings(segments)
     for item in raw.get("relations") or []:
         if not isinstance(item, dict):
             continue
@@ -266,6 +275,13 @@ def normalise_relations(
         )
         if evidence is None:
             continue
+        if kind == "CONTRASTS_WITH":
+            quote = evidence["quote"]
+            if not explicit_comparison(quote, start, end) and not any(
+                quote in title and comparison_groups(title, {"left": start, "right": end})
+                for title in source_headings
+            ):
+                continue
         pair_seen.add(signature)
         relations.append(
             {
@@ -310,7 +326,15 @@ def extract_all(
     Graph matching happens once over every name in every chunk, so a relation may
     connect a concept found in chunk 3 to an existing node.
     """
+    chapters, contexts = chapter_contexts(segments)
+    segments = [
+        {**s, "chapter": contexts.get(s["index"], [{}])[-1].get("topic", "")}
+        for s in segments
+    ]
     chunks, _planned = plan_chunks(segments, max_segments, max_prompt_chars, max_chunks)
+    taxonomy = (
+        "\n文档主主题目录（所有分块共用）：" + "、".join(chapters) if chapters else ""
+    )
     raws: list[dict] = []
     error: str | None = None
     processed = 0
@@ -318,7 +342,7 @@ def extract_all(
         try:
             raw = client.complete_json(
                 SYSTEM_PROMPT.replace("{limit}", str(max_concepts)),
-                build_user_prompt(name, scope, chunk, max_concepts),
+                build_user_prompt(name, scope, chunk, max_concepts) + taxonomy,
             )
         except (ModelUnavailable, ModelOutputError) as exc:
             if not raws:
@@ -340,6 +364,7 @@ def extract_all(
         for item in raw.get("concepts") or []:
             if isinstance(item, dict):
                 names.add(_norm(item.get("name")))
+                names.add(_norm(item.get("semanticKey")))
         for item in raw.get("relations") or []:
             if isinstance(item, dict):
                 names.add(_norm(item.get("from")))
@@ -359,6 +384,7 @@ def extract_all(
     merged_concepts, merged_relations = merge(
         [item for group in per_chunk for item in group], relations
     )
+    classify_concepts(merged_concepts, segments)
     return ExtractedKnowledge(
         concepts=merged_concepts,
         relations=merged_relations,

@@ -1,11 +1,13 @@
 import { computed, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
-import { allPages, request, type Page } from '../api/client'
+import { allPages, request } from '../api/client'
+import type { SourceHighlight } from '../utils/sourceHighlights'
+import type { DocumentKnowledgePath } from '../utils/knowledgeStructure'
 
-export interface Knowledge { id: string; name: string; semanticKey: string; aliases: string; scope: string; topic: string; summary: string; content: string; applicability: string; status: string; updatedAt: string; sourceId: string }
-export interface Relation { id: string; from: string; to: string; type: string; explanation: string; sourceId: string; applicability: string; status: string }
+export interface Knowledge { documentPaths?:DocumentKnowledgePath[]; sourceHighlights?:SourceHighlight[]; id: string; name: string; semanticKey: string; aliases: string; scope: string; topic: string; sectionPath?: string; topicOrder?: number; summary: string; content: string; applicability: string; status: string; updatedAt: string; sourceId: string }
+export interface Relation { sourceOrigins?:{documentId:string;origin:string}[]; id: string; from: string; to: string; type: string; explanation: string; sourceId: string; applicability: string; status: string }
 export interface Source { id: string; title: string; publisher: string; type: string; url: string; locator: string; status: string }
-export interface DocumentTask { id: string; name: string; type: string; size: string; scope: string; status: string; stage: string; progress: number; segments: number; createdAt: string; error?: string; local?: boolean; knowledgeIds?: string[]; relationIds?: string[]; extractionStatus?: string; extractionError?: string | null; extractionProgress?: number; processedSegments?: number }
+export interface DocumentTask { id: string; name: string; type: string; size: string; storageBackend?: string; hasCover?: boolean; scope: string; description?: string; status: string; stage: string; progress: number; segments: number; createdAt: string; error?: string; local?: boolean; knowledgeIds?: string[]; relationIds?: string[]; extractionStatus?: string; extractionError?: string | null; extractionProgress?: number; processedSegments?: number; learningBusy?: boolean }
 export interface CandidateEvidence { segmentIndex: number; locator: string; quote: string }
 export interface Candidate { id: string; documentId: string; kind: string; name: string; payload: Record<string, string>; evidence: CandidateEvidence[]; importance: number; origin: string; level: number; status: string; matched: boolean; matchedId: string | null; reason: string | null; createdAt: string; reviewedAt: string | null }
 export interface BulkResult { approved: number; skipped: number; blocked: { id: string; name: string; message: string }[] }
@@ -34,7 +36,17 @@ export const useAdminStore=defineStore('admin',()=>{
      allPages<Source>('/admin/sources'),allPages<DocumentTask>('/admin/documents'),
     ])
     if(epoch===generation){data.value={knowledge,relations,sources,documents:documents.map(documentView),audit:[]};loaded.value=true}
-   }catch(cause){if(epoch===generation)error.value=cause instanceof Error?cause.message:'数据加载失败';throw cause}
+   }catch(cause){
+    const isTransientChange=cause&&typeof cause==='object'&&'code' in cause&&(cause as {code?:string}).code==='COLLECTION_CHANGED'
+    if(epoch===generation){
+     if(isTransientChange&&loaded.value){
+      error.value=''
+      return
+     }
+     error.value=cause instanceof Error?cause.message:'数据加载失败'
+    }
+    throw cause
+   }
    finally{if(epoch===generation){loading.value=false;pending=null}}
   })()
   return pending
@@ -53,7 +65,7 @@ export const useAdminStore=defineStore('admin',()=>{
  async function saveKnowledge(item:Knowledge){
   const epoch=generation
   const exists=data.value.knowledge.some(k=>k.id===item.id)
-  const {id,updatedAt,...payload}=item
+  const {id,updatedAt,sourceHighlights,documentPaths,...payload}=item
   const result=await request<Knowledge>('/admin/knowledge'+(exists?`/${id}`:''),{method:exists?'PUT':'POST',body:JSON.stringify(payload)})
   if(epoch===generation)upsert(data.value.knowledge,result)
   return result
@@ -69,14 +81,14 @@ export const useAdminStore=defineStore('admin',()=>{
  async function saveRelation(item:Relation){
   const epoch=generation
   const exists=data.value.relations.some(r=>r.id===item.id)
-  const {id,...payload}=item
+  const {id,sourceOrigins,...payload}=item
   const result=await request<Relation>('/admin/relations'+(exists?`/${id}`:''),{method:exists?'PUT':'POST',body:JSON.stringify(payload)})
   if(epoch===generation)upsert(data.value.relations,result)
   return result
  }
- async function upload(file:File,name:string,scope:string,description:string){
+ async function upload(file:File,name:string,scope:string,description:string,cover?:File){
   const epoch=generation
-  const body=new FormData();body.append('file',file);body.append('name',name);body.append('scope',scope);body.append('description',description)
+  const body=new FormData();body.append('file',file);body.append('name',name);body.append('scope',scope);body.append('description',description);if(cover)body.append('cover',cover)
   const document=await request<DocumentTask>('/admin/documents',{method:'POST',body})
   if(epoch===generation)upsert(data.value.documents,documentView(document))
   return document
@@ -84,7 +96,7 @@ export const useAdminStore=defineStore('admin',()=>{
  async function parseDocument(id:string){await request(`/admin/documents/${id}/parse`,{method:'POST'});await refreshDocuments()}
  async function extractDocument(id:string){await request(`/admin/documents/${id}/extract`,{method:'POST'});await refreshDocuments()}
  async function candidates(id:string,status='PENDING'){
-  return (await request<Page<Candidate>>(`/admin/documents/${id}/candidates?status=${status}&pageSize=200`)).items
+  return allPages<Candidate>(`/admin/documents/${id}/candidates?status=${encodeURIComponent(status)}`)
  }
  async function approveCandidate(id:string,publish=true){
   const result=await request<Candidate>(`/admin/candidates/${id}/approve`,{method:'POST',body:JSON.stringify({publish})})
@@ -94,8 +106,8 @@ export const useAdminStore=defineStore('admin',()=>{
   const result=await request<Candidate>(`/admin/candidates/${id}/reject`,{method:'POST',body:JSON.stringify({reason})})
   await refreshDocuments();return result
  }
- async function approveAll(documentId:string,publish=true){
-  const result=await request<BulkResult>(`/admin/documents/${documentId}/candidates/approve`,{method:'POST',body:JSON.stringify({publish})})
+ async function approveAll(documentId:string,publish=true,candidateIds?:string[]){
+  const result=await request<BulkResult>(`/admin/documents/${documentId}/candidates/approve`,{method:'POST',body:JSON.stringify({publish,candidateIds})})
   await refresh();return result
  }
  function knowledgeName(id:string){return data.value.knowledge.find(k=>k.id===id)?.name??'未关联知识'}

@@ -1,0 +1,106 @@
+{
+  "policyVersion": "java-concurrency.v2",
+  "technologyVersion": "java21",
+  "comparisonPairs": [
+    {
+      "concepts": [
+        {"semanticKey": "java:pessimistic-lock", "name": "悲观锁"},
+        {"semanticKey": "java:optimistic-lock", "name": "乐观锁"}
+      ],
+      "axes": ["冲突处理时机", "互斥与校验机制", "冲突成本", "适用场景"]
+    },
+    {
+      "concepts": [
+        {"semanticKey": "java:lightweight-locking", "name": "轻量级锁"},
+        {"semanticKey": "java:heavyweight-locking", "name": "重量级锁"}
+      ],
+      "axes": ["HotSpot 加锁路径", "竞争处理", "实现版本边界"]
+    }
+  ],
+  "concepts": [
+    {
+      "semanticKey": "java:synchronized",
+      "name": "synchronized",
+      "referenceUrls": [
+        "https://docs.oracle.com/javase/specs/jls/se21/html/jls-14.html#jls-14.19",
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "java:reentrantlock",
+          "name": "ReentrantLock",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_LOCK_PURPOSE"],
+          "axes": [
+            "获取、重入与释放",
+            "可中断等待、超时与公平性",
+            "对象等待集与 Condition",
+            "何时选用各自的锁"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "java:reentrantlock",
+      "name": "ReentrantLock",
+      "referenceUrls": [
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/ReentrantLock.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "java:synchronized",
+          "name": "synchronized",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_LOCK_PURPOSE"],
+          "axes": ["锁的获取与释放", "等待能力", "公平性与条件队列"]
+        },
+        {
+          "semanticKey": "java:reentrantreadwritelock",
+          "name": "ReentrantReadWriteLock",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": ["SAME_LOCK_PURPOSE"],
+          "axes": ["互斥范围", "读并发与写独占", "适用负载"]
+        }
+      ]
+    },
+    {
+      "semanticKey": "java:reentrantreadwritelock",
+      "name": "ReentrantReadWriteLock",
+      "peers": [
+        {
+          "semanticKey": "java:reentrantlock",
+          "name": "ReentrantLock",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_LOCK_PURPOSE"],
+          "axes": ["锁的粒度", "读写互斥规则", "读多写少的取舍"]
+        }
+      ]
+    },
+    {
+      "semanticKey": "java:thread-sleep",
+      "name": "sleep()",
+      "peers": [
+        {
+          "semanticKey": "java:object-wait",
+          "name": "wait()",
+          "priority": "CORE",
+          "reasonCodes": ["SOURCE_COMPARISON_SECTION"],
+          "axes": ["归属与使用目的", "监视器释放", "唤醒与中断"]
+        }
+      ]
+    },
+    {
+      "semanticKey": "java:object-wait",
+      "name": "wait()",
+      "peers": [
+        {
+          "semanticKey": "java:thread-sleep",
+          "name": "sleep()",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_PROBLEM_CATEGORY"],
+          "axes": ["归属与使用目的", "监视器释放", "唤醒与中断"]
+        }
+      ]
+    }
+  ]
+}

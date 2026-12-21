@@ -20,3 +20,5 @@ frontend/dist/
 .taste-skill/
 
 .secrets/
+outputs/
+backend/*.b64

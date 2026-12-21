@@ -1,9 +1,11 @@
 """Review flow: candidates reach Neo4j only through explicit approval."""
 
-from neo4j.exceptions import Neo4jError
-
-from app.models import Document, KnowledgeCandidate
 from conftest import login
+from neo4j.exceptions import Neo4jError
+from sqlalchemy import select
+
+from app.learning_store import compute_input_hash
+from app.models import Document, KnowledgeCandidate, LearningJob, LearningProfile
 
 SEGMENTS = [
     {"index": 1, "locator": "第 1 行", "text": "HashMap 基于哈希表实现。"},
@@ -39,6 +41,10 @@ class FakeGraph:
             if payload.locator == locator:
                 return identifier
         return None
+
+    def get(self, label, resource_id):
+        payload = self.knowledge.get(resource_id) if label == "Knowledge" else None
+        return {"id": resource_id, **payload.model_dump(by_alias=True)} if payload else {}
 
     def save_source(self, resource_id, payload, actor, create):
         self.sources[resource_id] = payload
@@ -167,6 +173,22 @@ def test_bulk_approval_creates_graph_entries_in_order(api):
     detail = client.get("/api/v1/admin/documents/doc-1", headers=headers).json()
     assert len(detail["knowledgeIds"]) == 2
     assert len(detail["relationIds"]) == 1
+    with db.session_factory() as session:
+        jobs = session.execute(select(LearningJob, LearningProfile).join(LearningProfile)).all()
+        assert len(jobs) == 2
+        for job, profile in jobs:
+            assert profile.knowledge_id in detail["knowledgeIds"]
+            assert profile.document_id == "doc-1"
+            assert job.status == "QUEUED"
+            assert job.input_hash == compute_input_hash(
+                knowledge_id=profile.knowledge_id,
+                context="doc-1",
+                technology_version="unspecified",
+                document_revision=f"{'0' * 64}:",
+            )
+    for knowledge_id in detail["knowledgeIds"]:
+        response = client.get(f"/api/v1/admin/knowledge/{knowledge_id}/learning?documentId=doc-1")
+        assert response.json()["state"] == "QUEUED"
 
 
 def test_relation_without_endpoint_is_blocked(api):
@@ -215,42 +237,62 @@ def test_bulk_approval_skips_semantic_expansion(api):
     client.app.state.graph = FakeGraph()
     seed(db)
     with db.session_factory() as session:
-        session.add(
-            KnowledgeCandidate(
-                id="c-4",
-                document_id="doc-1",
-                kind="RELATION",
-                name="HashMap → ConcurrentHashMap 扩展",
-                payload={
-                    "from": "HashMap",
-                    "to": "ConcurrentHashMap",
-                    "type": "CONTRASTS_WITH",
-                    "explanation": "模型依据定义推断",
-                },
-                evidence=SEGMENTS[1:],
-                status="PENDING",
-                origin="EXPAND",
-                level=1,
+        for candidate_id, relation_type in (
+            ("c-4", "CONTRASTS_WITH"),
+            ("c-5", "REQUIRES"),
+        ):
+            session.add(
+                KnowledgeCandidate(
+                    id=candidate_id,
+                    document_id="doc-1",
+                    kind="RELATION",
+                    name="HashMap → ConcurrentHashMap 扩展",
+                    payload={
+                        "from": "HashMap",
+                        "to": "ConcurrentHashMap",
+                        "type": relation_type,
+                        "explanation": "模型依据定义推断",
+                    },
+                    evidence=SEGMENTS[1:],
+                    status="PENDING",
+                    origin="EXPAND",
+                    level=1,
+                )
             )
-        )
         session.commit()
 
+    path = "/api/v1/admin/documents/doc-1/candidates/approve"
     result = client.post(
-        "/api/v1/admin/documents/doc-1/candidates/approve",
+        path,
         json={},
         headers=headers,
     ).json()
     assert result["approved"] == 3
-    assert result["skipped"] == 1
+    assert result["skipped"] == 2
 
     pending = client.get(
         "/api/v1/admin/documents/doc-1/candidates",
         params={"status": "PENDING"},
         headers=headers,
     ).json()
-    assert [item["id"] for item in pending["items"]] == ["c-4"]
+    assert {item["id"] for item in pending["items"]} == {"c-4", "c-5"}
     assert pending["items"][0]["origin"] == "EXPAND"
     assert pending["items"][0]["level"] == 1
+
+    invalid = client.post(path, json={"candidateIds": ["c-4", "c-1"]})
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "INVALID_EXPANSION_SELECTION"
+    assert len(client.app.state.graph.relations) == 1
+
+    selected = client.post(path, json={"candidateIds": ["c-4", "c-4"]})
+    assert selected.status_code == 200, selected.text
+    assert selected.json() == {"approved": 1, "skipped": 0, "blocked": []}
+    assert len(client.app.state.graph.relations) == 2
+    repeated = client.post(path, json={"candidateIds": ["c-4"]})
+    assert repeated.json() == {"approved": 0, "skipped": 1, "blocked": []}
+
+    pending = client.get("/api/v1/admin/documents/doc-1/candidates").json()
+    assert [item["id"] for item in pending["items"]] == ["c-5"]
 
 
 def test_duplicate_semantic_key_links_instead_of_failing(api):
@@ -295,6 +337,41 @@ def test_duplicate_semantic_key_links_instead_of_failing(api):
         assert fifth.created_knowledge_id == first.created_knowledge_id
 
 
+def test_approval_uses_semantic_key_and_document_local_endpoints(api):
+    client, db, _ = api
+    headers = login(client)
+    graph = FakeGraph()
+    client.app.state.graph = graph
+    seed(db)
+    with db.session_factory.begin() as session:
+        candidate = session.get(KnowledgeCandidate, "c-1")
+        candidate.matched_id = "outside-scope"
+
+    assert (
+        client.post(
+            "/api/v1/admin/candidates/c-1/approve", json={}, headers=headers
+        ).status_code
+        == 200
+    )
+    with db.session_factory() as session:
+        local_id = session.get(KnowledgeCandidate, "c-1").created_knowledge_id
+    assert local_id != "outside-scope"
+    assert graph.knowledge[local_id].semantic_key == "java:hashmap"
+    local = graph.knowledge.pop(local_id)
+    graph.knowledge["outside-scope"] = local.model_copy(
+        update={"semantic_key": "another:hashmap"}
+    )
+    graph.knowledge[local_id] = local
+
+    result = client.post(
+        "/api/v1/admin/documents/doc-1/candidates/approve", json={}, headers=headers
+    ).json()
+    assert result["blocked"] == []
+    relation = next(iter(graph.relations.values()))
+    assert local_id in {relation.from_id, relation.to}
+    assert "outside-scope" not in {relation.from_id, relation.to}
+
+
 def test_bulk_approval_isolates_a_graph_write_failure(api):
     client, db, _ = api
     headers = login(client)
@@ -330,6 +407,19 @@ def test_approval_publishes_by_default(api):
     ).json()
     assert result["approved"] == 3
     assert all(item.status == "PUBLISHED" for item in graph.knowledge.values())
+
+
+def test_approval_as_draft_does_not_queue_learning(api):
+    client, db, _ = api
+    login(client)
+    client.app.state.graph = FakeGraph()
+    seed(db)
+
+    response = client.post("/api/v1/admin/candidates/c-1/approve", json={"publish": False})
+
+    assert response.status_code == 200
+    with db.session_factory() as session:
+        assert session.scalar(select(LearningJob.id)) is None
 
 
 def test_candidate_list_exposes_evidence(api):

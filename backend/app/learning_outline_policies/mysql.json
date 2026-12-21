@@ -1,0 +1,333 @@
+{
+  "policyVersion": "mysql.curriculum.v3",
+  "technologyVersion": "mysql8.4",
+  "defaultSubjectKey": "mysql:mysql",
+  "groups": [
+    "入门",
+    "存储引擎",
+    "日志",
+    "SQL 查询",
+    "索引",
+    "事务",
+    "高可用",
+    "运行维护"
+  ],
+  "subjects": [
+    {
+      "semanticKey": "mysql:mysql",
+      "title": "MySQL 概览",
+      "group": "入门",
+      "headingKeywords": [
+        "什么是 MySQL",
+        "数据库基础",
+        "数据类型",
+        "三大范式",
+        "常用命令",
+        "字符集",
+        "emoji"
+      ]
+    },
+    {
+      "semanticKey": "mysql:innodb",
+      "title": "InnoDB 存储引擎",
+      "group": "存储引擎",
+      "headingKeywords": [
+        "存储引擎",
+        "InnoDB",
+        "MyISAM",
+        "Buffer Pool",
+        "数据页",
+        "段区页行",
+        "脏页"
+      ]
+    },
+    {
+      "semanticKey": "mysql:redo_log",
+      "title": "Redo Log",
+      "group": "日志",
+      "headingKeywords": [
+        "redo log",
+        "redolog",
+        "WAL",
+        "LSN",
+        "Checkpoint"
+      ]
+    },
+    {
+      "semanticKey": "mysql:binlog",
+      "title": "Binlog",
+      "group": "日志",
+      "headingKeywords": [
+        "binlog",
+        "二进制日志",
+        "sync_binlog"
+      ]
+    },
+    {
+      "semanticKey": "mysql:undo-log",
+      "title": "Undo Log",
+      "group": "日志",
+      "headingKeywords": [
+        "undo log",
+        "undolog",
+        "回滚日志"
+      ]
+    },
+    {
+      "semanticKey": "mysql:two-phase-commit",
+      "title": "日志两阶段提交",
+      "group": "日志",
+      "headingKeywords": [
+        "两阶段提交",
+        "2PC",
+        "XID"
+      ]
+    },
+    {
+      "semanticKey": "mysql:slow-sql",
+      "title": "SQL 调优",
+      "group": "SQL 查询",
+      "headingKeywords": [
+        "慢 SQL",
+        "慢sql",
+        "性能差",
+        "性能问题",
+        "优化 SQL",
+        "EXPLAIN",
+        "执行计划",
+        "排序优化",
+        "分页优化",
+        "filesort",
+        "深分页"
+      ]
+    },
+    {
+      "semanticKey": "mysql:window_function",
+      "title": "SQL 窗口函数",
+      "group": "SQL 查询",
+      "headingKeywords": [
+        "窗口函数",
+        "ROW_NUMBER",
+        "PARTITION BY",
+        "每个班",
+        "排名"
+      ]
+    },
+    {
+      "semanticKey": "mysql:executor",
+      "title": "SQL 执行流程",
+      "group": "SQL 查询",
+      "headingKeywords": [
+        "执行顺序",
+        "查询语句是如何执行",
+        "更新语句是如何执行",
+        "执行器",
+        "语法树解析",
+        "基础架构"
+      ]
+    },
+    {
+      "semanticKey": "mysql:join",
+      "title": "SQL 连接查询",
+      "group": "SQL 查询",
+      "headingKeywords": [
+        "两张表怎么进行连接",
+        "内连接",
+        "外连接",
+        "交叉连接",
+        "JOIN",
+        "小表驱动大表"
+      ]
+    },
+    {
+      "semanticKey": "mysql:group_by",
+      "title": "SQL 分组聚合",
+      "group": "SQL 查询",
+      "headingKeywords": [
+        "GROUP BY",
+        "COUNT",
+        "分组聚合",
+        "HAVING"
+      ]
+    },
+    {
+      "semanticKey": "mysql:index",
+      "title": "MySQL 索引",
+      "group": "索引",
+      "headingKeywords": [
+        "索引",
+        "B+树",
+        "B树",
+        "回表",
+        "最左前缀",
+        "索引下推",
+        "覆盖索引",
+        "聚簇索引",
+        "哈希索引"
+      ]
+    },
+    {
+      "semanticKey": "mysql:row_lock",
+      "title": "MySQL 锁",
+      "group": "事务",
+      "headingKeywords": [
+        "MySQL 中有哪几种锁",
+        "全局锁",
+        "表锁",
+        "行锁",
+        "间隙锁",
+        "临键锁",
+        "意向锁",
+        "乐观锁",
+        "悲观锁",
+        "死锁",
+        "select for update"
+      ]
+    },
+    {
+      "semanticKey": "mysql:transaction",
+      "title": "MySQL 事务",
+      "group": "事务",
+      "headingKeywords": [
+        "事务",
+        "ACID",
+        "隔离级别",
+        "幻读",
+        "脏读",
+        "不可重复读"
+      ]
+    },
+    {
+      "semanticKey": "mysql:mvcc",
+      "title": "MVCC",
+      "group": "事务",
+      "headingKeywords": [
+        "MVCC",
+        "ReadView",
+        "版本链",
+        "快照读",
+        "当前读"
+      ]
+    },
+    {
+      "semanticKey": "mysql:replication",
+      "title": "MySQL 主从复制",
+      "group": "高可用",
+      "headingKeywords": [
+        "主从复制",
+        "读写分离",
+        "主从同步延迟"
+      ]
+    },
+    {
+      "semanticKey": "mysql:horizontal_sharding",
+      "title": "分库分表",
+      "group": "高可用",
+      "headingKeywords": [
+        "分库",
+        "分表",
+        "分片",
+        "雪花算法",
+        "不停机扩容",
+        "分布式事务"
+      ]
+    },
+    {
+      "semanticKey": "mysql:alter_table",
+      "title": "在线 DDL",
+      "group": "运行维护",
+      "headingKeywords": [
+        "在线 DDL",
+        "ALTER TABLE",
+        "大表",
+        "添加字段",
+        "删除数据",
+        "pt-online-schema-change",
+        "INSTANT",
+        "INPLACE",
+        "COPY"
+      ]
+    },
+    {
+      "semanticKey": "mysql:show_processlist",
+      "title": "MySQL 运行诊断",
+      "group": "运行维护",
+      "headingKeywords": [
+        "CPU 飙升",
+        "CPU飙升",
+        "processlist",
+        "诊断"
+      ]
+    }
+  ],
+  "topicMap": {
+    "MySQL 基础": "mysql:mysql",
+    "数据库架构": "mysql:executor",
+    "存储引擎": "mysql:innodb",
+    "日志": "mysql:redo_log",
+    "SQL 优化": "mysql:slow-sql",
+    "索引": "mysql:index",
+    "锁": "mysql:row_lock",
+    "事务": "mysql:transaction",
+    "高可用": "mysql:replication",
+    "运维": "mysql:alter_table",
+    "SQL 题": "mysql:group_by"
+  },
+  "keyMap": {
+    "mysql:row-lock": "mysql:row_lock",
+    "mysql:table-lock": "mysql:row_lock",
+    "mysql:non-clustered-index": "mysql:index",
+    "mysql:version_lock": "mysql:row_lock",
+    "mysql:page_split": "mysql:index",
+    "mysql:slow-query-log": "mysql:slow-sql",
+    "mysql:doublewrite": "mysql:innodb",
+    "mysql:lru": "mysql:innodb",
+    "os:page-cache": "mysql:redo_log",
+    "mysql:binlog-statement": "mysql:binlog",
+    "mysql:binlog-row": "mysql:binlog",
+    "mysql:binlog-mixed": "mysql:binlog",
+    "mysql:sync-binlog": "mysql:binlog",
+    "mysql:xid": "mysql:two-phase-commit",
+    "mysql:innodb-flush-log-at-trx-commit": "mysql:redo_log",
+    "mysql:innodb-log-buffer": "mysql:redo_log",
+    "mysql:parser": "mysql:executor",
+    "mysql:optimizer": "mysql:executor",
+    "mysql:query-cache": "mysql:executor",
+    "sql:inner_join": "mysql:join",
+    "sql:outer_join": "mysql:join",
+    "sql:left_join": "mysql:join",
+    "sql:right_join": "mysql:join",
+    "sql:cross_join": "mysql:join",
+    "mysql:small_table_drives_large": "mysql:join",
+    "mysql:block_nested_loop_join": "mysql:join",
+    "mysql:index_nested_loop_join": "mysql:join",
+    "mysql:join_buffer_size": "mysql:join",
+    "mysql:straight_join": "mysql:join",
+    "mysql:distinct": "mysql:group_by",
+    "mysql:deep_pagination": "mysql:slow-sql",
+    "mysql:primary_key_pagination": "mysql:slow-sql",
+    "mysql:limit": "mysql:slow-sql",
+    "mysql:innodb_db_roll_ptr": "mysql:mvcc",
+    "mysql:innodb_db_trx_id": "mysql:mvcc",
+    "mysql:innodb_readview": "mysql:mvcc",
+    "mysql:innodb_version_chain": "mysql:mvcc",
+    "mysql:read_view": "mysql:mvcc",
+    "mysql:current_read": "mysql:mvcc",
+    "mysql:snapshot_read": "mysql:mvcc",
+    "mysql:horizontal_table_sharding": "mysql:horizontal_sharding",
+    "mysql:vertical_sharding": "mysql:horizontal_sharding",
+    "mysql:vertical_table_sharding": "mysql:horizontal_sharding",
+    "mysql:hash_sharding": "mysql:horizontal_sharding",
+    "mysql:range_sharding": "mysql:horizontal_sharding",
+    "mysql:routing_sharding": "mysql:horizontal_sharding",
+    "java:snowflake_id": "mysql:horizontal_sharding",
+    "java:apache.shardingsphere": "mysql:horizontal_sharding",
+    "java:mycat": "mysql:horizontal_sharding",
+    "java:distributed_transaction": "mysql:horizontal_sharding",
+    "java:seata": "mysql:horizontal_sharding",
+    "mysql:analyze_table": "mysql:show_processlist",
+    "mysql:show_index": "mysql:show_processlist",
+    "mysql:error-log": "mysql:show_processlist",
+    "mysql:general-query-log": "mysql:show_processlist"
+  }
+}

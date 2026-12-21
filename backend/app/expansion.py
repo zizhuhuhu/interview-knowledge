@@ -6,9 +6,8 @@ concepts and asks the model which other extracted concepts they relate to, then
 repeats from whatever it discovered, so the result has layers.
 
 These relations are inferred from concept definitions rather than quoted from a
-sentence. They are stored with ``origin=EXPAND``, carry the level they came from,
-and the review UI keeps them apart from text-backed relations; bulk approval
-skips them so each one needs its own decision.
+sentence. They are stored with ``origin=EXPAND`` and carry the level they came
+from; the ingestion stage publishes them after endpoint and duplicate checks.
 """
 
 from dataclasses import dataclass, field
@@ -25,7 +24,7 @@ SYSTEM_PROMPT = """你是计算机领域知识图谱助手，正在为校招面�
 规则：
 1. from 必须是【起点知识点】中的一个，to 必须是【全部知识点】中的一个。
 2. type 只能是 IS_A、PART_OF、USES、REQUIRES、CONTRASTS_WITH。
-3. 只输出你确信存在的技术关系，不要为了凑数而输出；不确定就不输出。
+3. 对比关系应说明双方解决的共同问题或共同分析维度。概念与其实现组件、操作指令或结果属性应使用对应的关系类型。只输出有充分依据的技术关系。
 4. explanation 用一句话说明为什么，不超过 60 字。
 5. 不要输出自环，也不要重复【已知关系】里已有的组合。
 6. 最多输出 {limit} 条。"""

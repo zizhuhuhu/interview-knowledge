@@ -2,6 +2,8 @@
 
 状态：按用户要求实施，取代 ADR-001 的 Cookie Session 方案。
 
+2026-12-05：下述单 Token 有效期、存储及退出策略已由 [ADR-005 双 JWT 与无感刷新](005-dual-jwt-refresh.md) 替代；本文件保留初始决策记录。
+
 - 登录返回 HS256 签名的 JWT，携带 sub、iat、exp、jti、iss、aud、ver、typ。
 - 所有管理 API 从 Authorization: Bearer 接收 JWT，不读取认证 Cookie，不使用服务端登录 Session 表。
 - 校验固定签名算法、签名、到期、签发者、受众与必需声明。角色和账号状态从当前用户记录判断。

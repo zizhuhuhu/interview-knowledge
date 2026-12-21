@@ -19,6 +19,8 @@
   --success: #24714f; --success-bg: #ecf5ef; --warning: #8a5b13;
   --warning-bg: #fff5e4; --error: #b14238; --error-bg: #fdf0ee;
   --graph-blue: #3b6e98; --graph-blue-bg: #edf3f9; --graph-line: #7b929f;
+  --hover-shadow: 0 5px 14px oklch(0.313 0.037 241 / .12);
+  --nav-shadow: 0 3px 12px oklch(0.313 0.037 241 / .08);
   --scrim: rgb(15 32 44 / .35);
 }
 @supports (color: oklch(0 0 0)) {

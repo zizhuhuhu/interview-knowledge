@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "校招面试知识探索系统 API",
-    "description": "管理端认证、知识库管理、文档与任务 API。",
+    "description": "管理端与用户端认证、知识库管理、用户知识空间和学习 API。",
     "version": "0.2.0"
   },
   "paths": {
@@ -29,7 +29,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthView"
+                  "$ref": "#/components/schemas/app__auth__AuthView"
                 }
               }
             }
@@ -40,6 +40,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "认证"
+        ],
+        "summary": "Refresh",
+        "description": "使用 HttpOnly Cookie 中的 Refresh JWT 轮换双 Token；需要 X-Zhixu-Auth: 1。",
+        "operationId": "refresh_api_v1_auth_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__auth__AuthView"
                 }
               }
             }
@@ -60,7 +82,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeView"
+                  "$ref": "#/components/schemas/app__auth__MeView"
                 }
               }
             }
@@ -129,6 +151,1579 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/user/auth/code": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Send Code",
+        "operationId": "send_code_api_v1_user_auth_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Challenge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Send Code Api V1 User Auth Code Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/auth/register": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Register",
+        "operationId": "register_api_v1_user_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Register"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__AuthView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/auth/login": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Login",
+        "operationId": "login_api_v1_user_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Login"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Code"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__AuthView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/auth/reset": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Reset",
+        "operationId": "reset_api_v1_user_auth_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/auth/me": {
+      "get": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Me",
+        "operationId": "me_api_v1_user_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__MeView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/profile": {
+      "patch": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Update Profile",
+        "operationId": "update_profile_api_v1_user_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__MeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/profile/password": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Change Member Password",
+        "operationId": "change_member_password_api_v1_user_profile_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/auth/refresh": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Refresh",
+        "operationId": "refresh_api_v1_user_auth_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__AuthView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/auth/logout": {
+      "post": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_v1_user_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Users",
+        "operationId": "users_api_v1_admin_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 254,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "用户账户"
+        ],
+        "summary": "Toggle",
+        "operationId": "toggle_api_v1_admin_users__user_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Toggle"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/profile/avatar": {
+      "get": {
+        "tags": [
+          "用户头像"
+        ],
+        "summary": "Read Avatar",
+        "operationId": "read_avatar_api_v1_user_profile_avatar_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "用户头像"
+        ],
+        "summary": "Upload Avatar",
+        "operationId": "upload_avatar_api_v1_user_profile_avatar_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_avatar_api_v1_user_profile_avatar_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__MeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "用户头像"
+        ],
+        "summary": "Delete Avatar",
+        "operationId": "delete_avatar_api_v1_user_profile_avatar_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__members__MeView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/documents": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "List Resumes",
+        "operationId": "list_resumes_api_v1_user_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumePage"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "Upload",
+        "operationId": "upload_api_v1_user_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_v1_user_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/documents/{identifier}/file": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "User File",
+        "operationId": "user_file_api_v1_user_documents__identifier__file_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/documents/{identifier}/preview": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "User Preview",
+        "operationId": "user_preview_api_v1_user_documents__identifier__preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/documents/{identifier}": {
+      "delete": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "User Delete",
+        "operationId": "user_delete_api_v1_user_documents__identifier__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/user-documents": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "Admin List",
+        "operationId": "admin_list_api_v1_admin_user_documents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "fileType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ALL",
+                "PDF",
+                "DOCX"
+              ],
+              "type": "string",
+              "default": "ALL",
+              "title": "Filetype"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ALL",
+                "UPLOADED",
+                "DELETE_PENDING"
+              ],
+              "type": "string",
+              "default": "ALL",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Datefrom"
+            }
+          },
+          {
+            "name": "dateTo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dateto"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/user-documents/{identifier}/file": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "Admin File",
+        "operationId": "admin_file_api_v1_admin_user_documents__identifier__file_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/user-documents/{identifier}/preview": {
+      "get": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "Admin Preview",
+        "operationId": "admin_preview_api_v1_admin_user_documents__identifier__preview_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/user-documents/{identifier}": {
+      "delete": {
+        "tags": [
+          "个人简历"
+        ],
+        "summary": "Admin Delete",
+        "operationId": "admin_delete_api_v1_admin_user_documents__identifier__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/space": {
+      "get": {
+        "tags": [
+          "用户知识空间"
+        ],
+        "summary": "List Member Space",
+        "operationId": "list_member_space_api_v1_user_space_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/user/space/documents/{document_id}/cover": {
+      "get": {
+        "tags": [
+          "用户知识空间"
+        ],
+        "summary": "Member Document Cover",
+        "operationId": "member_document_cover_api_v1_user_space_documents__document_id__cover_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/space/documents/{document_id}/graph": {
+      "get": {
+        "tags": [
+          "用户知识空间"
+        ],
+        "summary": "Document Graph",
+        "operationId": "document_graph_api_v1_user_space_documents__document_id__graph_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGraph"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/space/resumes/{resume_id}/graph": {
+      "get": {
+        "tags": [
+          "用户知识空间"
+        ],
+        "summary": "Resume Graph",
+        "operationId": "resume_graph_api_v1_user_space_resumes__resume_id__graph_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberGraph"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/knowledge/{knowledge_id}/learning": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Learning",
+        "operationId": "member_read_learning_api_v1_user_knowledge__knowledge_id__learning_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knowledge Id"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 36,
+              "default": "",
+              "title": "Documentid"
+            }
+          },
+          {
+            "name": "technologyVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 50,
+              "default": "",
+              "title": "Technologyversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/knowledge/{knowledge_id}/learning-jobs": {
+      "post": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Create Learning Job",
+        "operationId": "member_create_learning_job_api_v1_user_knowledge__knowledge_id__learning_jobs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knowledge Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/learning-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Learning Job",
+        "operationId": "member_read_learning_job_api_v1_user_learning_jobs__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/learning-profiles/{profile_id}/versions/{version_id}/dimensions/{dimension_id}": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Learning Dimension",
+        "operationId": "member_read_learning_dimension_api_v1_user_learning_profiles__profile_id__versions__version_id__dimensions__dimension_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dimension Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/learning-profiles/{profile_id}/versions/{version_id}/items/{item_id}": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Learning Item",
+        "operationId": "member_read_learning_item_api_v1_user_learning_profiles__profile_id__versions__version_id__items__item_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/documents/{document_id}/learning-outline": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Document Outline",
+        "operationId": "member_read_document_outline_api_v1_user_documents__document_id__learning_outline_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user/knowledge/{resource_id}/reading": {
+      "get": {
+        "tags": [
+          "用户学习"
+        ],
+        "summary": "Member Read Knowledge Source",
+        "operationId": "member_read_knowledge_source_api_v1_user_knowledge__resource_id__reading_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Id"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 36,
+              "default": "",
+              "title": "Documentid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 1,
+              "default": 5,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/sources": {
@@ -1164,6 +2759,144 @@
         }
       }
     },
+    "/api/v1/admin/documents/{resource_id}/cover": {
+      "get": {
+        "tags": [
+          "文档与任务"
+        ],
+        "summary": "Read Cover",
+        "operationId": "read_cover_api_v1_admin_documents__resource_id__cover_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "文档与任务"
+        ],
+        "summary": "Replace Cover",
+        "operationId": "replace_cover_api_v1_admin_documents__resource_id__cover_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_cover_api_v1_admin_documents__resource_id__cover_put"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "文档与任务"
+        ],
+        "summary": "Delete Cover",
+        "operationId": "delete_cover_api_v1_admin_documents__resource_id__cover_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/documents/{resource_id}/segments": {
       "get": {
         "tags": [
@@ -1657,7 +3390,7 @@
           "候选审阅"
         ],
         "summary": "Approve All",
-        "description": "Approve every pending concept first, then the relations they unlock.",
+        "description": "Review source candidates by default, or an explicit selection of inferred relations.",
         "operationId": "approve_all_api_v1_admin_documents__document_id__candidates_approve_post",
         "security": [
           {
@@ -1680,7 +3413,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApproveInput"
+                "$ref": "#/components/schemas/BatchApproveInput"
               }
             }
           }
@@ -1692,6 +3425,698 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BulkResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge/{knowledge_id}/learning": {
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Read Learning",
+        "operationId": "read_learning_api_v1_admin_knowledge__knowledge_id__learning_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knowledge Id"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 36,
+              "default": "",
+              "title": "Documentid"
+            }
+          },
+          {
+            "name": "technologyVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 50,
+              "default": "",
+              "title": "Technologyversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LearningSummary"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LearningSummaryV2"
+                    }
+                  ],
+                  "title": "Response Read Learning Api V1 Admin Knowledge  Knowledge Id  Learning Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge/{knowledge_id}/learning-jobs": {
+      "post": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Create Job",
+        "operationId": "create_job_api_v1_admin_knowledge__knowledge_id__learning_jobs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Knowledge Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Read Job",
+        "operationId": "read_job_api_v1_admin_learning_jobs__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning-profiles/{profile_id}/versions/{version_id}/dimensions/{dimension_id}": {
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Read Dimension",
+        "description": "One whole-article dimension, or the comparison catalogue; never generates.",
+        "operationId": "read_dimension_api_v1_admin_learning_profiles__profile_id__versions__version_id__dimensions__dimension_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "dimension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dimension Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DimensionDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning-profiles/{profile_id}/versions/{version_id}/items/{item_id}": {
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Read Item",
+        "operationId": "read_item_api_v1_admin_learning_profiles__profile_id__versions__version_id__items__item_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/learning-jobs": {
+      "post": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Create Document Jobs",
+        "operationId": "create_document_jobs_api_v1_admin_documents__document_id__learning_jobs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "List Document Jobs",
+        "operationId": "list_document_jobs_api_v1_admin_documents__document_id__learning_jobs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Pagesize"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 20,
+              "default": "",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_JobView_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning-profiles/{profile_id}": {
+      "patch": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Patch Profile",
+        "operationId": "patch_profile_api_v1_admin_learning_profiles__profile_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/documents/{document_id}/learning-outline": {
+      "get": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Document Outline",
+        "description": "Read the teaching hierarchy from the curriculum and approved source relations.",
+        "operationId": "document_outline_api_v1_admin_documents__document_id__learning_outline_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOutlineView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/learning-profiles/{profile_id}/activations": {
+      "post": {
+        "tags": [
+          "学习内容"
+        ],
+        "summary": "Activate Version",
+        "operationId": "activate_version_api_v1_admin_learning_profiles__profile_id__activations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge/{resource_id}/reading": {
+      "get": {
+        "tags": [
+          "知识阅读"
+        ],
+        "summary": "Knowledge Reading",
+        "operationId": "knowledge_reading_api_v1_admin_knowledge__resource_id__reading_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Id"
+            }
+          },
+          {
+            "name": "documentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 36,
+              "default": "",
+              "title": "Documentid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10,
+              "minimum": 1,
+              "default": 5,
+              "title": "Pagesize"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ReadingSection_"
                 }
               }
             }
@@ -1770,44 +4195,269 @@
   },
   "components": {
     "schemas": {
+      "ActivationInput": {
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Versionid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "versionId"
+        ],
+        "title": "ActivationInput"
+      },
       "ApproveInput": {
         "properties": {
           "publish": {
             "type": "boolean",
             "title": "Publish",
-            "default": false
+            "default": true
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ApproveInput"
       },
-      "AuthView": {
+      "Article": {
         "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserView"
-          },
-          "accessToken": {
+          "id": {
             "type": "string",
-            "title": "Accesstoken"
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
           },
-          "tokenType": {
+          "title": {
             "type": "string",
-            "title": "Tokentype",
-            "default": "bearer"
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
           },
-          "expiresIn": {
+          "interviewAnswer": {
+            "$ref": "#/components/schemas/InterviewAnswer"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleSection"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Sections"
+          },
+          "followUps": {
+            "items": {
+              "$ref": "#/components/schemas/FollowUp"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Followups"
+          },
+          "relatedConcepts": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedConcept"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Relatedconcepts"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Claims"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Caveats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "interviewAnswer"
+        ],
+        "title": "Article"
+      },
+      "ArticleSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "objectiveKey": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Objectivekey"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "bodyMarkdown": {
+            "type": "string",
+            "maxLength": 6000,
+            "minLength": 1,
+            "title": "Bodymarkdown"
+          },
+          "claimIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Claimids"
+          },
+          "sourceConceptIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Sourceconceptids"
+          },
+          "codeExamples": {
+            "items": {
+              "$ref": "#/components/schemas/CodeExample"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Codeexamples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "objectiveKey",
+          "title",
+          "bodyMarkdown"
+        ],
+        "title": "ArticleSection"
+      },
+      "BatchApproveInput": {
+        "properties": {
+          "publish": {
+            "type": "boolean",
+            "title": "Publish",
+            "default": true
+          },
+          "candidateIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 36,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 500,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidateids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BatchApproveInput"
+      },
+      "BatchResult": {
+        "properties": {
+          "total": {
             "type": "integer",
-            "title": "Expiresin"
+            "title": "Total"
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "reused": {
+            "type": "integer",
+            "title": "Reused"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "jobIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Jobids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "total",
+          "queued",
+          "reused",
+          "skipped"
+        ],
+        "title": "BatchResult"
+      },
+      "Body_replace_cover_api_v1_admin_documents__resource_id__cover_put": {
+        "properties": {
+          "cover": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Cover"
           }
         },
         "type": "object",
         "required": [
-          "user",
-          "accessToken",
-          "expiresIn"
+          "cover"
         ],
-        "title": "AuthView"
+        "title": "Body_replace_cover_api_v1_admin_documents__resource_id__cover_put"
+      },
+      "Body_upload_api_v1_user_documents_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_api_v1_user_documents_post"
+      },
+      "Body_upload_avatar_api_v1_user_profile_avatar_put": {
+        "properties": {
+          "avatar": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Avatar"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avatar"
+        ],
+        "title": "Body_upload_avatar_api_v1_user_profile_avatar_put"
       },
       "Body_upload_document_api_v1_admin_documents_post": {
         "properties": {
@@ -1833,6 +4483,18 @@
             "maxLength": 2000,
             "title": "Description",
             "default": ""
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
           }
         },
         "type": "object",
@@ -1846,6 +4508,11 @@
           "approved": {
             "type": "integer",
             "title": "Approved"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped",
+            "default": 0
           },
           "blocked": {
             "items": {
@@ -1893,6 +4560,20 @@
             },
             "type": "array",
             "title": "Evidence"
+          },
+          "importance": {
+            "type": "number",
+            "title": "Importance"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin",
+            "default": "EXTRACT"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level",
+            "default": 0
           },
           "status": {
             "type": "string",
@@ -1949,6 +4630,7 @@
           "name",
           "payload",
           "evidence",
+          "importance",
           "status",
           "matched",
           "matchedId",
@@ -1957,6 +4639,659 @@
           "reviewedAt"
         ],
         "title": "CandidateView"
+      },
+      "Challenge": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "register",
+              "login",
+              "reset"
+            ],
+            "title": "Purpose"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "purpose"
+        ],
+        "title": "Challenge"
+      },
+      "Claim": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "supportIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Supportids"
+          },
+          "contextIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Contextids"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/Verification",
+            "default": "UNVERIFIED"
+          },
+          "applicableVersions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Applicableversions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "origin"
+        ],
+        "title": "Claim",
+        "description": "One traceable statement; several origins must be split into claims."
+      },
+      "Code": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "Code"
+      },
+      "CodeExample": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Language",
+            "default": "java"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Version",
+            "default": "unspecified"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CodeExample"
+      },
+      "Comparison": {
+        "properties": {
+          "peer": {
+            "$ref": "#/components/schemas/RelatedConcept"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Purpose",
+            "default": ""
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonRow"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Rows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "peer"
+        ],
+        "title": "Comparison"
+      },
+      "ComparisonEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "peer": {
+            "$ref": "#/components/schemas/RelatedConcept"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority",
+            "default": "CORE"
+          },
+          "order": {
+            "type": "integer",
+            "maximum": 99.0,
+            "minimum": 0.0,
+            "title": "Order",
+            "default": 0
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Purpose",
+            "default": ""
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonRow"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Rows"
+          },
+          "decisionClaimIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Decisionclaimids"
+          },
+          "interviewAnswer": {
+            "$ref": "#/components/schemas/InterviewAnswer"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Claims"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "peer",
+          "interviewAnswer"
+        ],
+        "title": "ComparisonEntry",
+        "description": "One peer-specific comparison; keeps the v1 core/supplementary priority."
+      },
+      "ComparisonRow": {
+        "properties": {
+          "axis": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Axis"
+          },
+          "leftClaimId": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Leftclaimid"
+          },
+          "rightClaimId": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Rightclaimid"
+          },
+          "decisionClaimIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Decisionclaimids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "axis",
+          "leftClaimId",
+          "rightClaimId"
+        ],
+        "title": "ComparisonRow"
+      },
+      "ComparisonSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "peer": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Peer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority",
+            "default": "CORE"
+          },
+          "order": {
+            "type": "integer",
+            "maximum": 99.0,
+            "minimum": 0.0,
+            "title": "Order",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "peer"
+        ],
+        "title": "ComparisonSummary",
+        "description": "Enough to list comparison peers without shipping their full article."
+      },
+      "DimensionDetail": {
+        "properties": {
+          "versionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Versionid"
+          },
+          "dimensionId": {
+            "$ref": "#/components/schemas/DimensionId"
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/Presentation"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProfileState"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title",
+            "default": ""
+          },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Article"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonEntry"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Items"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "versionId",
+          "dimensionId",
+          "presentation",
+          "state"
+        ],
+        "title": "DimensionDetail",
+        "description": "One dimension read as a whole article, or the comparison catalogue."
+      },
+      "DimensionId": {
+        "type": "string",
+        "enum": [
+          "basics",
+          "mechanism",
+          "practice",
+          "comparison",
+          "prerequisites",
+          "advanced"
+        ],
+        "title": "DimensionId"
+      },
+      "DimensionState": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DimensionId"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProfileState"
+          },
+          "total": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "default": 0
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LearningItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ],
+        "title": "DimensionState"
+      },
+      "DimensionSummaryV2": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DimensionId"
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/Presentation"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProfileState"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title",
+            "default": ""
+          },
+          "total": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Total",
+            "default": 0
+          },
+          "sections": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
+            "title": "Sections",
+            "default": 0
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSummary"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Entries"
+          },
+          "relatedConcepts": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedConcept"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Relatedconcepts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "presentation",
+          "state"
+        ],
+        "title": "DimensionSummaryV2"
+      },
+      "DocumentBatchRequest": {
+        "properties": {
+          "technologyVersion": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Technologyversion",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 20
+          },
+          "allNodes": {
+            "type": "boolean",
+            "title": "Allnodes",
+            "default": false
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DocumentBatchRequest"
+      },
+      "DocumentEvidence": {
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Documentid"
+          },
+          "segmentIndex": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Segmentindex"
+          },
+          "locator": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Locator",
+            "default": ""
+          },
+          "quote": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Quote"
+          },
+          "textRevisionHash": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Textrevisionhash",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documentId",
+          "segmentIndex",
+          "quote"
+        ],
+        "title": "DocumentEvidence",
+        "description": "A verbatim quote from the current document revision."
+      },
+      "DocumentKnowledgePath": {
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "title": "Documentid"
+          },
+          "documentName": {
+            "type": "string",
+            "title": "Documentname"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "order": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Order"
+          },
+          "sourceSection": {
+            "type": "string",
+            "title": "Sourcesection"
+          },
+          "reference": {
+            "type": "boolean",
+            "title": "Reference",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documentId",
+          "documentName",
+          "scope",
+          "path",
+          "order",
+          "sourceSection"
+        ],
+        "title": "DocumentKnowledgePath"
+      },
+      "DocumentOutlineView": {
+        "properties": {
+          "memberships": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Memberships"
+          },
+          "outlineId": {
+            "type": "string",
+            "title": "Outlineid"
+          },
+          "outlineVersion": {
+            "type": "integer",
+            "title": "Outlineversion"
+          },
+          "inputHash": {
+            "type": "string",
+            "title": "Inputhash"
+          },
+          "textRevisionHash": {
+            "type": "string",
+            "title": "Textrevisionhash"
+          },
+          "policyVersion": {
+            "type": "string",
+            "title": "Policyversion"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "counts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Counts"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/OutlineUnitView"
+            },
+            "type": "array",
+            "title": "Units"
+          },
+          "unresolved": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Unresolved"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outlineId",
+          "outlineVersion",
+          "inputHash",
+          "textRevisionHash",
+          "policyVersion",
+          "active",
+          "createdAt",
+          "counts",
+          "units",
+          "unresolved"
+        ],
+        "title": "DocumentOutlineView"
       },
       "DocumentView": {
         "properties": {
@@ -1980,6 +5315,16 @@
           "byteSize": {
             "type": "integer",
             "title": "Bytesize"
+          },
+          "storageBackend": {
+            "type": "string",
+            "title": "Storagebackend",
+            "default": "local"
+          },
+          "hasCover": {
+            "type": "boolean",
+            "title": "Hascover",
+            "default": false
           },
           "scope": {
             "type": "string",
@@ -2049,6 +5394,16 @@
               }
             ],
             "title": "Extractionerror"
+          },
+          "extractionProgress": {
+            "type": "integer",
+            "title": "Extractionprogress",
+            "default": 0
+          },
+          "processedSegments": {
+            "type": "integer",
+            "title": "Processedsegments",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -2070,6 +5425,128 @@
           "relationIds"
         ],
         "title": "DocumentView"
+      },
+      "Evidence": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferenceEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "title": "Evidence"
+      },
+      "EvidenceKind": {
+        "type": "string",
+        "enum": [
+          "DOCUMENT",
+          "REFERENCE"
+        ],
+        "title": "EvidenceKind"
+      },
+      "FollowUp": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 1200,
+            "minLength": 10,
+            "title": "Answer"
+          },
+          "claimIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Claimids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "FollowUp"
+      },
+      "Freshness": {
+        "type": "string",
+        "enum": [
+          "CURRENT",
+          "STALE",
+          "UNKNOWN"
+        ],
+        "title": "Freshness"
+      },
+      "GraphDocument": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "knowledgeCount": {
+            "type": "integer",
+            "title": "Knowledgecount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "status",
+          "knowledgeCount"
+        ],
+        "title": "GraphDocument"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2113,6 +5590,209 @@
         ],
         "title": "HealthResponse"
       },
+      "InterviewAnswer": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 20,
+            "title": "Text"
+          },
+          "claimIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Claimids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "InterviewAnswer",
+        "description": "A complete answer the learner could say aloud, not advice about answering."
+      },
+      "ItemDetail": {
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "title": "Itemid"
+          },
+          "dimensionId": {
+            "type": "string",
+            "title": "Dimensionid"
+          },
+          "versionId": {
+            "type": "string",
+            "title": "Versionid"
+          },
+          "item": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Item"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemId",
+          "dimensionId",
+          "versionId",
+          "item"
+        ],
+        "title": "ItemDetail"
+      },
+      "JobAccepted": {
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "title": "Jobid"
+          },
+          "profileId": {
+            "type": "string",
+            "title": "Profileid"
+          },
+          "reused": {
+            "type": "boolean",
+            "title": "Reused"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "profileId",
+          "reused",
+          "status"
+        ],
+        "title": "JobAccepted"
+      },
+      "JobRequest": {
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "title": "Documentid",
+            "default": ""
+          },
+          "technologyVersion": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Technologyversion",
+            "default": ""
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "JobRequest"
+      },
+      "JobView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "profileId": {
+            "type": "string",
+            "title": "Profileid"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "safeError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safeerror"
+          },
+          "resultVersionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultversionid"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "profileId",
+          "status",
+          "attempts",
+          "progress",
+          "stage",
+          "createdAt"
+        ],
+        "title": "JobView"
+      },
       "KnowledgeInput": {
         "properties": {
           "name": {
@@ -2145,6 +5825,19 @@
             "maxLength": 100,
             "title": "Topic",
             "default": ""
+          },
+          "sectionPath": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Sectionpath",
+            "default": ""
+          },
+          "topicOrder": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Topicorder",
+            "default": 10000
           },
           "summary": {
             "type": "string",
@@ -2223,6 +5916,19 @@
             "title": "Topic",
             "default": ""
           },
+          "sectionPath": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Sectionpath",
+            "default": ""
+          },
+          "topicOrder": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Topicorder",
+            "default": 10000
+          },
           "summary": {
             "type": "string",
             "maxLength": 2000,
@@ -2264,6 +5970,20 @@
           "updatedAt": {
             "type": "string",
             "title": "Updatedat"
+          },
+          "sourceHighlights": {
+            "items": {
+              "$ref": "#/components/schemas/SourceHighlight"
+            },
+            "type": "array",
+            "title": "Sourcehighlights"
+          },
+          "documentPaths": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentKnowledgePath"
+            },
+            "type": "array",
+            "title": "Documentpaths"
           }
         },
         "additionalProperties": false,
@@ -2276,6 +5996,307 @@
           "updatedAt"
         ],
         "title": "KnowledgeView"
+      },
+      "LearningItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority",
+            "default": "CORE"
+          },
+          "order": {
+            "type": "integer",
+            "maximum": 99.0,
+            "minimum": 0.0,
+            "title": "Order",
+            "default": 0
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/Origin"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Origins"
+          },
+          "reasonCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Reasoncodes"
+          },
+          "relatedConcepts": {
+            "items": {
+              "$ref": "#/components/schemas/RelatedConcept"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Relatedconcepts"
+          },
+          "bodyMarkdown": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Bodymarkdown",
+            "default": ""
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Claims"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Comparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "codeExamples": {
+            "items": {
+              "$ref": "#/components/schemas/CodeExample"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Codeexamples"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Caveats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "origins"
+        ],
+        "title": "LearningItem"
+      },
+      "LearningSummary": {
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Profileid"
+          },
+          "knowledgeId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Knowledgeid"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentid"
+          },
+          "technologyVersion": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Technologyversion",
+            "default": "unspecified"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProfileState"
+          },
+          "versionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versionid"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness",
+            "default": "UNKNOWN"
+          },
+          "schemaVersion": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Schemaversion",
+            "default": "learning.v1"
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionState"
+            },
+            "type": "array",
+            "title": "Dimensions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profileId",
+          "knowledgeId",
+          "state"
+        ],
+        "title": "LearningSummary",
+        "description": "Payload returned by GET /admin/knowledge/{id}/learning."
+      },
+      "LearningSummaryV2": {
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Profileid"
+          },
+          "knowledgeId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Knowledgeid"
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentid"
+          },
+          "technologyVersion": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Technologyversion",
+            "default": "unspecified"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProfileState"
+          },
+          "versionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Versionid"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness",
+            "default": "UNKNOWN"
+          },
+          "schemaVersion": {
+            "type": "string",
+            "const": "learning.v2",
+            "title": "Schemaversion",
+            "default": "learning.v2"
+          },
+          "outlineVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outlineversionid"
+          },
+          "readingMode": {
+            "type": "string",
+            "enum": [
+              "TOPIC",
+              "BRIEF"
+            ],
+            "title": "Readingmode",
+            "default": "TOPIC"
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionSummaryV2"
+            },
+            "type": "array",
+            "title": "Dimensions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profileId",
+          "knowledgeId",
+          "state"
+        ],
+        "title": "LearningSummaryV2",
+        "description": "v2 summary: whole-article dimensions, plus comparable peers."
+      },
+      "Login": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "Login"
       },
       "LoginInput": {
         "properties": {
@@ -2301,17 +6322,275 @@
         ],
         "title": "LoginInput"
       },
-      "MeView": {
+      "MemberGraph": {
         "properties": {
-          "user": {
-            "$ref": "#/components/schemas/UserView"
+          "sourceKind": {
+            "type": "string",
+            "title": "Sourcekind"
+          },
+          "sourceId": {
+            "type": "string",
+            "title": "Sourceid"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knowledge": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeView"
+            },
+            "type": "array",
+            "title": "Knowledge"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/RelationView"
+            },
+            "type": "array",
+            "title": "Relations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sourceKind",
+          "sourceId",
+          "title",
+          "status",
+          "knowledge",
+          "relations"
+        ],
+        "title": "MemberGraph"
+      },
+      "MemberPassword": {
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "format": "password",
+            "title": "Currentpassword",
+            "writeOnly": true
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 10,
+            "format": "password",
+            "title": "Newpassword",
+            "writeOnly": true
           }
         },
         "type": "object",
         "required": [
-          "user"
+          "currentPassword",
+          "newPassword"
         ],
-        "title": "MeView"
+        "title": "MemberPassword"
+      },
+      "MemberView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "avatarVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatarversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "role"
+        ],
+        "title": "MemberView"
+      },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "DOCUMENT",
+          "REFERENCE",
+          "GENERATED"
+        ],
+        "title": "Origin"
+      },
+      "OutlineUnitView": {
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "title": "Unitid"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "order": {
+            "type": "integer",
+            "title": "Order"
+          },
+          "subjectKnowledgeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjectknowledgeid"
+          },
+          "detailKnowledgeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detailknowledgeid"
+          },
+          "sectionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sectionid"
+          },
+          "dimensionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensionid"
+          },
+          "placementReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placementreason"
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members",
+            "default": 0
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/OutlineUnitView"
+            },
+            "type": "array",
+            "title": "Children"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unitId",
+          "kind",
+          "title",
+          "order"
+        ],
+        "title": "OutlineUnitView"
+      },
+      "OverrideInput": {
+        "properties": {
+          "baseVersionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Baseversionid"
+          },
+          "overrides": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Overrides"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseVersionId"
+        ],
+        "title": "OverrideInput"
+      },
+      "Page": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "Page"
       },
       "Page_CandidateView_": {
         "properties": {
@@ -2377,6 +6656,38 @@
         ],
         "title": "Page[DocumentView]"
       },
+      "Page_JobView_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[JobView]"
+      },
       "Page_KnowledgeView_": {
         "properties": {
           "items": {
@@ -2408,6 +6719,38 @@
           "pageSize"
         ],
         "title": "Page[KnowledgeView]"
+      },
+      "Page_ReadingSection_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReadingSection"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "Pagesize"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "title": "Page[ReadingSection]"
       },
       "Page_RelationView_": {
         "properties": {
@@ -2531,6 +6874,194 @@
         ],
         "title": "PasswordInput"
       },
+      "Presentation": {
+        "type": "string",
+        "enum": [
+          "ARTICLE",
+          "COMPARISONS"
+        ],
+        "title": "Presentation"
+      },
+      "Priority": {
+        "type": "string",
+        "enum": [
+          "CORE",
+          "SUPPLEMENTARY"
+        ],
+        "title": "Priority"
+      },
+      "ProfileState": {
+        "type": "string",
+        "enum": [
+          "NOT_GENERATED",
+          "QUEUED",
+          "RUNNING",
+          "READY",
+          "PARTIAL",
+          "STALE",
+          "FAILED",
+          "UNAVAILABLE",
+          "AMBIGUOUS"
+        ],
+        "title": "ProfileState"
+      },
+      "ProfileUpdate": {
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Displayname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "title": "ProfileUpdate"
+      },
+      "ReadingSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "documentId": {
+            "type": "string",
+            "title": "Documentid"
+          },
+          "documentName": {
+            "type": "string",
+            "title": "Documentname"
+          },
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "locator": {
+            "type": "string",
+            "title": "Locator"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "afterword": {
+            "type": "string",
+            "title": "Afterword",
+            "default": ""
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "text"
+            ],
+            "title": "Format"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "section",
+              "context"
+            ],
+            "title": "Match"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "documentId",
+          "documentName",
+          "heading",
+          "locator",
+          "body",
+          "format",
+          "match"
+        ],
+        "title": "ReadingSection"
+      },
+      "ReferenceEvidence": {
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Snapshotid"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Title",
+            "default": ""
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Version",
+            "default": "unspecified"
+          },
+          "contentHash": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Contenthash",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "snapshotId",
+          "url"
+        ],
+        "title": "ReferenceEvidence",
+        "description": "A cached snapshot of an allow-listed technical reference."
+      },
+      "Register": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 10,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Displayname"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "code",
+          "password",
+          "displayName"
+        ],
+        "title": "Register"
+      },
       "RejectInput": {
         "properties": {
           "reason": {
@@ -2543,6 +7074,41 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RejectInput"
+      },
+      "RelatedConcept": {
+        "properties": {
+          "semanticKey": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Semantickey"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "knowledgeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledgeid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "semanticKey",
+          "name"
+        ],
+        "title": "RelatedConcept"
       },
       "RelationInput": {
         "properties": {
@@ -2609,6 +7175,25 @@
         ],
         "title": "RelationInput"
       },
+      "RelationOrigin": {
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "title": "Documentid"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documentId",
+          "origin"
+        ],
+        "title": "RelationOrigin"
+      },
       "RelationView": {
         "properties": {
           "from": {
@@ -2665,6 +7250,13 @@
           "id": {
             "type": "string",
             "title": "Id"
+          },
+          "sourceOrigins": {
+            "items": {
+              "$ref": "#/components/schemas/RelationOrigin"
+            },
+            "type": "array",
+            "title": "Sourceorigins"
           }
         },
         "additionalProperties": false,
@@ -2678,6 +7270,174 @@
           "id"
         ],
         "title": "RelationView"
+      },
+      "Reset": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 10,
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "code",
+          "password"
+        ],
+        "title": "Reset"
+      },
+      "ResumePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResumeView"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ResumePage"
+      },
+      "ResumeView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "byteSize": {
+            "type": "integer",
+            "title": "Bytesize"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "storage": {
+            "type": "string",
+            "title": "Storage"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "ownerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownerid"
+          },
+          "ownerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownername"
+          },
+          "ownerEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owneremail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "byteSize",
+          "status",
+          "storage",
+          "createdAt"
+        ],
+        "title": "ResumeView"
+      },
+      "Row": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "lastLogin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastlogin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "active",
+          "createdAt",
+          "lastLogin"
+        ],
+        "title": "Row"
       },
       "SegmentPage": {
         "properties": {
@@ -2711,6 +7471,35 @@
           "pageSize"
         ],
         "title": "SegmentPage"
+      },
+      "SourceHighlight": {
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "title": "Documentid"
+          },
+          "documentName": {
+            "type": "string",
+            "title": "Documentname"
+          },
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "locator": {
+            "type": "string",
+            "title": "Locator"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documentId",
+          "documentName",
+          "heading",
+          "locator"
+        ],
+        "title": "SourceHighlight"
       },
       "SourceInput": {
         "properties": {
@@ -2812,6 +7601,124 @@
         ],
         "title": "SourceView"
       },
+      "SpaceDocument": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "knowledgeCount": {
+            "type": "integer",
+            "title": "Knowledgecount"
+          },
+          "hasCover": {
+            "type": "boolean",
+            "title": "Hascover",
+            "default": false
+          },
+          "relationCount": {
+            "type": "integer",
+            "title": "Relationcount"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "status",
+          "stage",
+          "progress",
+          "knowledgeCount",
+          "relationCount",
+          "createdAt"
+        ],
+        "title": "SpaceDocument"
+      },
+      "SpaceResume": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "byteSize": {
+            "type": "integer",
+            "title": "Bytesize"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "byteSize",
+          "status",
+          "createdAt"
+        ],
+        "title": "SpaceResume"
+      },
+      "SpaceView": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "resumes": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceResume"
+            },
+            "type": "array",
+            "title": "Resumes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documents",
+          "resumes"
+        ],
+        "title": "SpaceView"
+      },
       "TaskView": {
         "properties": {
           "id": {
@@ -2857,6 +7764,19 @@
           "error"
         ],
         "title": "TaskView"
+      },
+      "Toggle": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "Toggle"
       },
       "UserView": {
         "properties": {
@@ -2925,6 +7845,123 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Verification": {
+        "type": "string",
+        "enum": [
+          "VERIFIED_DOCUMENT",
+          "VERIFIED_REFERENCE",
+          "UNVERIFIED",
+          "REJECTED"
+        ],
+        "title": "Verification"
+      },
+      "VersionResult": {
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "title": "Profileid"
+          },
+          "versionId": {
+            "type": "string",
+            "title": "Versionid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profileId",
+          "versionId"
+        ],
+        "title": "VersionResult"
+      },
+      "app__auth__AuthView": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          },
+          "accessToken": {
+            "type": "string",
+            "title": "Accesstoken"
+          },
+          "tokenType": {
+            "type": "string",
+            "title": "Tokentype",
+            "default": "bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "title": "Expiresin"
+          },
+          "refreshExpiresIn": {
+            "type": "integer",
+            "title": "Refreshexpiresin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "accessToken",
+          "expiresIn",
+          "refreshExpiresIn"
+        ],
+        "title": "AuthView"
+      },
+      "app__auth__MeView": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "title": "MeView"
+      },
+      "app__members__AuthView": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/MemberView"
+          },
+          "accessToken": {
+            "type": "string",
+            "title": "Accesstoken"
+          },
+          "tokenType": {
+            "type": "string",
+            "title": "Tokentype",
+            "default": "bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "title": "Expiresin"
+          },
+          "refreshExpiresIn": {
+            "type": "integer",
+            "title": "Refreshexpiresin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "accessToken",
+          "expiresIn",
+          "refreshExpiresIn"
+        ],
+        "title": "AuthView"
+      },
+      "app__members__MeView": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/MemberView"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "title": "MeView"
       }
     },
     "securitySchemes": {

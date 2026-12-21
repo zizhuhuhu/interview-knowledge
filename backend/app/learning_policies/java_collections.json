@@ -1,0 +1,74 @@
+{
+  "policyVersion": "java.collections.v1",
+  "technologyVersion": "java21",
+  "concepts": [
+    {
+      "semanticKey": "java:java.util.arraylist",
+      "name": "ArrayList",
+      "referenceUrls": [
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html",
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedList.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "java:java.util.linkedlist",
+          "name": "LinkedList",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_INTERFACE_ALTERNATIVE", "SOURCE_STARRED_QUESTION"],
+          "axes": ["按索引访问", "定位后修改", "内存布局", "选型建议"]
+        },
+        {
+          "semanticKey": "java:java.util.concurrent.copyonwritearraylist",
+          "name": "CopyOnWriteArrayList",
+          "priority": "CORE",
+          "reasonCodes": ["CONCURRENT_ALTERNATIVE"],
+          "axes": ["写操作成本", "一致性语义", "适用场景"]
+        },
+        {
+          "semanticKey": "java:java.util.vector",
+          "name": "Vector",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": ["LEGACY_SYNCHRONIZED"],
+          "axes": ["同步方式", "历史演进"]
+        },
+        {
+          "semanticKey": "java:java.util.hashset",
+          "name": "HashSet",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": ["CROSS_CATEGORY"],
+          "axes": ["重复与顺序", "查找复杂度"]
+        }
+      ]
+    },
+    {
+      "semanticKey": "java:java.util.hashmap",
+      "name": "HashMap",
+      "referenceUrls": [
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "java:java.util.concurrent.concurrenthashmap",
+          "name": "ConcurrentHashMap",
+          "priority": "CORE",
+          "reasonCodes": ["CONCURRENT_ALTERNATIVE"],
+          "axes": ["线程安全实现", "并发粒度", "适用场景"]
+        },
+        {
+          "semanticKey": "java:java.util.hashtable",
+          "name": "Hashtable",
+          "priority": "CORE",
+          "reasonCodes": ["SAME_INTERFACE_ALTERNATIVE", "LEGACY_SYNCHRONIZED"],
+          "axes": ["同步方式", "null 支持", "历史演进"]
+        },
+        {
+          "semanticKey": "java:java.util.linkedhashmap",
+          "name": "LinkedHashMap",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": ["SAME_INTERFACE_ALTERNATIVE"],
+          "axes": ["顺序保证", "访问顺序模式"]
+        }
+      ]
+    }
+  ]
+}

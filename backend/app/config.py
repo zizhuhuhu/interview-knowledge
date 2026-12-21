@@ -27,7 +27,22 @@ class Settings(BaseSettings):
     neo4j_database: str = "neo4j"
     neo4j_password: SecretStr = Field(min_length=8)
     jwt_secret: SecretStr = Field(default="", repr=False)
-    jwt_access_minutes: int = Field(default=60, ge=1, le=1440)
+    jwt_access_minutes: int = Field(default=15, ge=1, le=1440)
+    jwt_refresh_days: int = Field(default=7, ge=1, le=30)
+    auth_cookie_secure: bool = False  # Local HTTP only; enable for HTTPS deployment.
+    smtp_host: str = ""
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_user: str = ""
+    smtp_password: SecretStr = Field(default="", repr=False)
+    smtp_from: str = ""
+    local_mailbox: bool = False
+    minio_endpoint: str = ""
+    minio_root_user: str = ""
+    minio_root_password: SecretStr = Field(default="", repr=False)
+    minio_secure: bool = False
+    minio_knowledge_bucket: str = "zhixu-knowledge"
+    minio_resume_bucket: str = "zhixu-resumes"
+    minio_avatar_bucket: str = "zhixu-avatars"
     jwt_issuer: str = "zhixu-api"
     jwt_audience: str = "zhixu-admin"
     allowed_origins: list[str] = [
@@ -38,6 +53,17 @@ class Settings(BaseSettings):
     upload_dir: Path = PROJECT_DIR / "data" / "uploads"
     request_temp_dir: Path = PROJECT_DIR / ".cache" / "http-upload"
     worker_enabled: bool = True
+    learning_enabled: bool = True
+    learning_generation_enabled: bool = True
+    learning_poll_seconds: float = Field(default=2.0, ge=0.2, le=60)
+    learning_concurrency: int = Field(default=3, ge=1, le=6)
+    learning_lease_seconds: int = Field(default=300, ge=30, le=3600)
+    learning_max_attempts: int = Field(default=3, ge=1, le=10)
+    learning_batch_limit: int = Field(default=20, ge=1, le=200)
+    learning_reference_enabled: bool = False
+    learning_planning_enabled: bool = True
+    # "learning.v1" keeps item-level generation; "learning.v2" writes whole-dimension articles.
+    learning_schema: str = "learning.v2"
 
     # OpenAI-compatible chat endpoint. Extraction stays off until all three are set.
     llm_base_url: str = ""
@@ -51,8 +77,8 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=16_384, ge=256, le=131072)
     llm_json_mode: bool = True
     # Semantic expansion from core concepts. Relations produced here are inferred
-    # from concept definitions rather than quoted from a sentence, so they are
-    # stored with origin=EXPAND and confirmed one by one.
+    # from concept definitions rather than quoted from a sentence and are tagged
+    # with origin=EXPAND before automatic graph ingestion.
     llm_expansion_enabled: bool = True
     llm_expansion_depth: int = Field(default=2, ge=1, le=3)
     llm_expansion_seeds: int = Field(default=20, ge=1, le=100)

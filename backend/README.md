@@ -38,6 +38,10 @@ docker compose up -d --wait
 | app/extraction.py | 提示词、证据校验、候选归一化与落库 |
 | app/review.py | 候选审批，唯一写入公共图谱的路径 |
 | app/candidates.py | 候选查询、确认、驳回接口 |
+| app/learning_schemas.py / app/learning_store.py | 六维学习契约、版本与任务存储、发布 |
+| app/learning_generator.py / app/learning_worker.py | 生成、校验、修复与后台租约任务 |
+| app/learning_outline.py / app/learning_outline_store.py | 文档专题规划（只读）与版本化组织快照 |
+| app/repair_core_subjects.py | 用原文逐字证据修复缺失的核心主体 |
 | app/tasks.py | 文本/模型两类持久任务的入队 |
 | app/documents.py | 文件校验、存储、文档管理、任务请求 |
 | app/worker.py | 持久队列、正文提取与模型抽取执行 |
@@ -48,7 +52,7 @@ docker compose up -d --wait
 
 | 页面 | 接口 |
 | --- | --- |
-| 登录/退出/账号 | POST /api/v1/auth/login、POST /logout、GET /me、POST /password |
+| 登录/刷新/退出/账号 | POST /api/v1/auth/login、POST /refresh、POST /logout、GET /me、POST /password |
 | 知识 | GET/POST /api/v1/admin/knowledge，GET/PUT/DELETE /knowledge/{id} |
 | 关系 | GET/POST /api/v1/admin/relations，GET/PUT/DELETE /relations/{id} |
 | 来源 | GET/POST /api/v1/admin/sources，GET/PUT/DELETE /sources/{id} |
@@ -69,7 +73,34 @@ JSON 输入/输出采用 camelCase；关系端点为 `from`、`to`。PUT 为完�
 {"error":{"code":"SESSION_EXPIRED","message":"登录已失效，请重新登录","requestId":"..."}}
 ```
 
-客户端必须处理 401、403、409、413、422、429、503。登录返回 `accessToken`、`tokenType=bearer`、`expiresIn`；所有管理请求携带 `Authorization: Bearer <JWT>`。JWT 固定 HS256 并验证签名、到期时间、签发者、受众和用户 token_version；退出后记录当前 jti 撤销，改密后所有旧 JWT 失效。Swagger 的 Authorize 使用 Bearer JWT。不接受旧 Cookie。前端在内存及当前标签页 sessionStorage 保存 JWT，下载原文也发送 Bearer 头。
+客户端必须处理 401、403、409、413、422、429、503。登录返回 `accessToken`、`tokenType=bearer`、`expiresIn`、`refreshExpiresIn`；管理请求继续携带 `Authorization: Bearer <JWT>`。Access JWT 默认 15 分钟，前端在内存和当前标签页 sessionStorage 保存；Refresh JWT 默认 7 天绝对有效期，仅置于 HttpOnly、SameSite=Strict、Path=/api/v1/auth Cookie。POST /api/v1/auth/refresh 携带 Cookie 和 `X-Zhixu-Auth: 1` 轮换凭证。前端自动刷新并重试原请求一次，同源多标签页使用 Web Locks 串行协调，网络/5xx 不清理登录态。
+
+JWT 固定 HS256，验证签名、到期、签发者、受众、类型、用户 token_version 与授权族状态。MySQL 保存当前刷新 JTI 的哈希，刷新使用行锁；旧 Refresh JWT 重用将撤销整族。退出撤销该族，改密撤销该用户所有族。Cookie 不能直接鉴权管理 API，不接受旧 Cookie Session。Swagger Authorize 仍使用 Access JWT。HTTPS 部署设置 `AUTH_COOKIE_SECURE=true`，有效期可通过 `JWT_ACCESS_MINUTES` 和 `JWT_REFRESH_DAYS` 调整。详见 [ADR-005](../docs/adr/005-dual-jwt-refresh.md)。
+
+## 学习内容与专题组织
+
+学习层把文档组织成「核心专题—内部细节」，专题章节只存在于版本化 JSON 快照里，不为每个章节新建图节点。
+
+| 命令 | 作用 |
+| --- | --- |
+| `python -m app.cli learning-outline --document-id <id>` | 只读规划：主体、章节、角色、缺失主体与冲突 |
+| `python -m app.cli learning-outline --document-id <id> --apply [--activate]` | 写入（并可选激活）组织快照；相同输入复用同一版本 |
+| `python -m app.cli repair-core-subjects --document-id <id> [--apply]` | 用逐字证据补入缺失主体，`--apply` 前先出计划 |
+| `python -m app.cli learning-backfill / learning-report` | 排队生成学习内容、查看覆盖率与模型成本 |
+
+| 接口 | 行为 |
+| --- | --- |
+| GET /api/v1/admin/documents/{id}/learning-outline | 读取当前组织快照（分组→专题→章节树、成员数、待定项），不调用模型 |
+| GET /api/v1/admin/knowledge/{id}/learning | 六维摘要，按 `schemaVersion` 返回 v1 条目或 v2 整文摘要，不现场生成 |
+| GET /api/v1/admin/learning-profiles/{p}/versions/{v}/dimensions/{d} | v2 整维文章或比较对象目录（含证据）；v1 版本返回 409 提示按条目阅读 |
+| POST /api/v1/admin/knowledge/{id}/learning-jobs | 入队生成任务，由后台租约执行 |
+| GET /api/v1/admin/learning-jobs/{id} | 任务状态与安全错误 |
+| GET /api/v1/admin/learning-profiles/{p}/versions/{v}/items/{i} | 单条学习内容与证据 |
+| PATCH /api/v1/admin/learning-profiles/{p}、POST .../activations | 人工修订版本与激活 |
+
+组织快照保存 `schemaVersion=outline.v1`、`units[]`、`memberships[]`，每个文档成员恰有一个默认归属；激活时校验文本修订哈希，文档改动后必须重新规划。缺失主体只允许用原文逐字证据补入，`HashMap` 即由该通道修复。
+
+生成内容默认使用 `learning.v2`。`LearningGeneratorV2` 按专题生成五篇完整文章，对比维度按比较对象组织。服务端注入证据并校验维度顺序、objectiveKey 和内容质量。首次校验失败会请求模型修复一次，修复结果仍不合格时任务失败。读取接口仍兼容 `learning.v1`，当前数据库已清理该版本的生成数据。
 
 ## 文档格式与状态
 
@@ -124,7 +155,7 @@ DeepSeek 默认开启思考模式，该模式忽略 `temperature` 且显著增�
 
 概念带 `importance`（0–1），由模型按校招面试权重判断，服务端钳制到区间内；候选列表按重要度排序，界面把 ≥0.75 标为"核心"。关系端点按**全篇概念集**校验而不是当前块，因此「X 使用 Y」写在第 3 块、Y 的定义在第 1 块时关系仍能建立；引文仍必须落在当前块内。
 
-抽取完成后做**语义扩展**：以重要度最高的若干概念为种子，逐层询问模型「这些概念与已抽取的其他概念是什么关系」，深度上限 2 层；结束后再对仍然孤立的概念做一次反向补充（让孤点去连已有节点）。扩展关系标记 `origin=EXPAND` 并记录层级，界面上与原文关系分开呈现，**批量确认不会包含它们**——这类关系依据的是概念定义而不是原文逐字陈述，必须逐条确认。
+抽取完成后做**语义扩展**。系统从高重要度概念出发推断关系，并对孤立概念补充关联。扩展关系标记为 `origin=EXPAND`，界面折叠显示为「可选审阅」，待确认数量统计原文候选。管理员可勾选所需的补充关系后批量确认。批量确认接口接收 `candidateIds` 时只处理当前文档中明确选中的补充关系，省略该字段时批量确认原文候选。
 
 超长文档按块处理：每块受 `LLM_MAX_PROMPT_CHARS`（默认 24000 字符）与 `LLM_MAX_SEGMENTS`（默认 400 段）双重约束，整篇最多 `LLM_MAX_CHUNKS` 块（默认 20）。块结果按知识名称合并，同一知识出现在多块时合并为一条候选并保留多份证据；两端分处不同块的关系不会生成。超过块数上限时只处理前面的部分，界面提示"共 X 段，本次处理前 Y 段"。中途某块失败时，已完成块的结果会保留，文档标记失败并注明第几块出错，而不是整篇作废。
 
@@ -151,3 +182,8 @@ $env:RUN_GRAPH_TESTS='1'
 不设置 RUN_GRAPH_TESTS 时跳过真实 Neo4j 集成用例，其余用例使用独立 SQLite。模型抽取用例使用注入的假客户端，不需要真实模型额度。不要把测试库当作实际业务持久层。
 
 OpenAPI 快照在 `../docs/openapi.json`，运行时 `/openapi.json` 为最新契约。架构与取舍见 `../docs/adr/001-admin-service.md` 与 `../docs/adr/003-model-extraction.md`。
+
+
+## 专题学习（2026-12-10）
+
+当前的 collection.md、mysql.md、redis.md 均已启用专题目录，核心专题分别为 14、19、38 个。五维整篇阅读和按对象展开的对比从已发布版本读取。知识管理「全部概念」仍可查找各章要点和原始概念。全量验收见 [三份文档解析结果](../outputs/学习方案结果-全部文档.md)。

@@ -93,6 +93,14 @@ def test_only_known_relation_types_and_endpoints_survive():
                 "to": "ConcurrentHashMap",
                 "type": "CONTRASTS_WITH",
                 "explanation": "两者并发语义不同",
+                "quote": "HashMap 与 ConcurrentHashMap 的区别在于线程安全",
+                "segment": 2,
+            },
+            {
+                "from": "ConcurrentHashMap",
+                "to": "HashMap",
+                "type": "CONTRASTS_WITH",
+                "explanation": "引文只说明一个对象的实现",
                 "quote": "ConcurrentHashMap 通过分段锁提升并发性能",
                 "segment": 2,
             },
@@ -130,7 +138,11 @@ def test_only_known_relation_types_and_endpoints_survive():
             },
         ],
     }
-    _, relations = normalise(raw, SEGMENTS, {}, 10)
+    segments = [SEGMENTS[0], {
+        **SEGMENTS[1],
+        "text": SEGMENTS[1]["text"] + "HashMap 与 ConcurrentHashMap 的区别在于线程安全。",
+    }]
+    _, relations = normalise(raw, segments, {}, 10)
     assert [(item["from"], item["to"], item["type"]) for item in relations] == [
         ("HashMap", "ConcurrentHashMap", "CONTRASTS_WITH")
     ]
@@ -161,6 +173,19 @@ def test_existing_nodes_are_matched_and_allowed_as_endpoints():
     concepts, relations = normalise(raw, SEGMENTS, {"java 集合框架": "k-1"}, 10)
     assert concepts[0]["matchedId"] is None
     assert len(relations) == 1
+
+
+def test_concept_with_semantic_key_does_not_match_an_unrelated_homonym():
+    segments = [
+        {"index": 1, "locator": "第 1 行", "text": "Redis Set 是无序且成员不重复的集合。"}
+    ]
+    raw = {"concepts": [
+        {"name": "Set", "semanticKey": "redis:set", "quote": segments[0]["text"], "segment": 1}
+    ]}
+    concepts, _ = normalise(raw, segments, {"set": "java-node"}, 10)
+    assert concepts[0]["matchedId"] is None
+    concepts, _ = normalise(raw, segments, {"set": "java-node", "redis:set": "redis-node"}, 10)
+    assert concepts[0]["matchedId"] == "redis-node"
 
 
 def test_importance_is_clamped_and_defaults_to_zero():

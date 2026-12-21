@@ -2,11 +2,11 @@ import os
 from uuid import uuid4
 
 import pytest
+from conftest import login
 
 from app.config import get_settings
 from app.db.neo4j import Neo4jDatabase
 from app.graph import GraphRepository
-from conftest import login
 
 
 @pytest.mark.skipif(
@@ -68,14 +68,17 @@ def test_real_graph_crud_validation_and_parameterization(api):
             ).json()["total"]
             == 0
         )
-        first = {k: v for k, v in nodes[0].items() if k not in {"id", "updatedAt"}}
+        first = {
+            key: value
+            for key, value in nodes[0].items()
+            if key not in {"id", "updatedAt", "sourceHighlights", "documentPaths"}
+        }
         first["summary"] = "updated definition"
-        assert (
-            client.put(
-                f"/api/v1/admin/knowledge/{nodes[0]['id']}", json=first, headers=headers
-            ).json()["summary"]
-            == "updated definition"
+        updated = client.put(
+            f"/api/v1/admin/knowledge/{nodes[0]['id']}", json=first, headers=headers
         )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["summary"] == "updated definition"
         edge = {
             "from": nodes[0]["id"],
             "to": nodes[1]["id"],

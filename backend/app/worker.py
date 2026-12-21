@@ -1,8 +1,8 @@
-"""Durable document queue: body extraction, then model candidate extraction.
+"""Durable document queue: body extraction, model extraction, then graph ingestion.
 
 Text extraction and knowledge extraction are separate tasks because they fail for
-different reasons and cost different amounts. Text readiness is never presented as
-knowledge ingestion: only reviewed candidates reach the public graph.
+different reasons and cost different amounts. Validated model candidates are
+automatically written to the public graph after extraction.
 """
 
 import logging
@@ -16,6 +16,8 @@ from app.extraction import extract_all, store_candidates
 from app.extractors import ExtractionError, extract_text
 from app.llm import ChatModel, ModelOutputError, ModelUnavailable
 from app.models import Document, ParseTask, utcnow
+from app.object_storage import materialized
+from app.review import auto_approve_pending
 from app.tasks import enqueue
 
 logger = logging.getLogger(__name__)
@@ -110,13 +112,11 @@ class TextWorker:
         with self.database.session_factory() as db:
             document = db.get(Document, document_id)
             key = document.object_key if document else ""
+            storage = document.storage_backend if document else "local"
         error, segments = None, []
         try:
-            root = self.settings.upload_dir.resolve()
-            path = (root / key).resolve()
-            if path.parent != root:
-                raise ExtractionError("文件路径异常")
-            segments = extract_text(path)
+            with materialized(self.settings, "knowledge", key, storage) as path:
+                segments = extract_text(path)
         except ExtractionError as exc:
             error = str(exc)
         except Exception as exc:
@@ -254,16 +254,35 @@ class TextWorker:
                 if expansion and expansion.relations
                 else 0
             )
-            extra = f"；扩展 {expanded} 条" if expanded else ""
-            if expansion and expansion.error:
-                extra += f"（{expansion.error}）"
-            elif expansion_error:
-                extra += expansion_error
+            # Persist the model output first. Each graph write is then committed
+            # independently, so one invalid relation cannot discard valid nodes.
+            db.commit()
+            if self.graph is None:
+                raise RuntimeError("automatic graph ingestion requires GraphRepository")
+            learning_schema = (
+                self.settings.learning_schema
+                if self.settings.learning_enabled
+                and self.settings.learning_generation_enabled
+                else None
+            )
+            auto_approved, auto_skipped = auto_approve_pending(
+                db,
+                self.graph,
+                document,
+                actor_id=document.uploaded_by,
+                learning_schema=learning_schema,
+            )
             coverage = (
                 f"，仅处理前 {result.covered_segments}/{result.total_segments} 段"
                 if result.truncated
                 else f"，共 {result.chunks} 块"
             )
+            expansion_note = f" · 扩展 {expanded}" if expanded else ""
+            skipped_note = f" · 跳过 {auto_skipped}" if auto_skipped else ""
+            if expansion and expansion.error:
+                expansion_note += f"（{expansion.error}）"
+            elif expansion_error:
+                expansion_note += expansion_error
             if result.error:
                 task.status, task.error, task.finished_at = (
                     "FAILED",
@@ -276,12 +295,14 @@ class TextWorker:
                     result.covered_segments * 100 / max(result.total_segments, 1)
                 )
                 document.stage = (
-                    f"部分完成（知识 {concepts} · 关系 {relations}{coverage}）"
+                    f"部分完成（自动入库 {auto_approved}{skipped_note}；"
+                    f"知识 {concepts} · 关系 {relations}{coverage}）"
                 )
             else:
                 task.status, task.finished_at = "SUCCEEDED", utcnow()
                 document.stage = (
-                    f"候选已生成（知识 {concepts} · 关系 {relations}{coverage}{extra}）"
+                    f"已自动入库（知识 {concepts} · 关系 {relations}"
+                    f"{expansion_note}{skipped_note}{coverage}）"
                 )
             document.updated_at = utcnow()
             db.commit()

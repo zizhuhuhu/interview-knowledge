@@ -244,6 +244,26 @@ class GraphRepository:
 
         return self.read(operation)
 
+    def find_relation_id(self, start_id: str, end_id: str, kind: str) -> str | None:
+        """Return the id of an existing edge, treating CONTRASTS_WITH as symmetric."""
+        if kind not in TYPES or not start_id or not end_id:
+            return None
+        start, end = (
+            sorted([start_id, end_id])
+            if kind == "CONTRASTS_WITH"
+            else (start_id, end_id)
+        )
+
+        def operation(tx):
+            row = tx.run(
+                f"MATCH (a:Knowledge {{id:$start}})-[r:{kind}]->(b:Knowledge {{id:$end}}) RETURN r.id AS id LIMIT 1",
+                start=start,
+                end=end,
+            ).single()
+            return row["id"] if row else None
+
+        return self.read(operation)
+
     def save_relation(
         self, resource_id: str, payload: RelationInput, actor: str, create: bool
     ):

@@ -23,6 +23,7 @@ dependencies = [
   "charset-normalizer>=3.4,<4",
   "httpx>=0.28.1",
   "pyjwt>=2.15.1",
+  "minio>=7.2,<8",
 ]
 
 [dependency-groups]

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="知序">
+  <title>知序（浅色）</title>
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="#ffffff" stroke="#dce5eb"/>
+  <g stroke="#203342" stroke-opacity=".28" stroke-width="1.5" stroke-linecap="round">
+    <line x1="32" y1="31" x2="32" y2="16"/>
+    <line x1="32" y1="31" x2="45.3" y2="38.5"/>
+    <line x1="32" y1="31" x2="18.7" y2="38.5"/>
+  </g>
+  <circle cx="32" cy="31" r="6" fill="#087e8b"/>
+  <g fill="#ffffff" stroke="#203342" stroke-opacity=".72" stroke-width="1.6">
+    <circle cx="32" cy="16" r="3.6"/>
+    <circle cx="45.3" cy="38.5" r="3.6"/>
+    <circle cx="18.7" cy="38.5" r="3.6"/>
+  </g>
+</svg>

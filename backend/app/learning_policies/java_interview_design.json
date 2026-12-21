@@ -1,0 +1,234 @@
+{
+  "policyVersion": "java-interview-design.v1",
+  "technologyVersion": "java21",
+  "concepts": [
+    {
+      "semanticKey": "java:coroutine",
+      "name": "协程",
+      "peers": [
+        {
+          "semanticKey": "java:thread",
+          "name": "线程",
+          "axes": [
+            "调度与执行模型",
+            "阻塞与资源成本",
+            "适用场景与语言边界"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "java:virtual-thread",
+          "name": "Java 虚拟线程",
+          "axes": [
+            "调度与执行模型",
+            "阻塞与资源成本",
+            "适用场景与语言边界"
+          ],
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": []
+    },
+    {
+      "semanticKey": "java:thread",
+      "name": "线程",
+      "peers": [
+        {
+          "semanticKey": "os:process",
+          "name": "进程",
+          "axes": [
+            "资源隔离",
+            "通信与调度",
+            "创建和切换成本"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "java:coroutine",
+          "name": "协程",
+          "axes": [
+            "调度与执行模型",
+            "阻塞与资源成本",
+            "适用场景与语言边界"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": []
+    },
+    {
+      "semanticKey": "java:weakreference",
+      "name": "弱引用",
+      "peers": [
+        {
+          "semanticKey": "java:strong-reference",
+          "name": "强引用",
+          "axes": [
+            "可达性",
+            "垃圾回收条件",
+            "使用场景"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "java:soft-reference",
+          "name": "软引用",
+          "axes": [
+            "回收条件",
+            "缓存可靠性",
+            "使用场景"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": [
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ref/package-summary.html"
+      ]
+    },
+    {
+      "semanticKey": "java:completablefuture",
+      "name": "CompletableFuture",
+      "peers": [
+        {
+          "semanticKey": "java:executor-submit",
+          "name": "ExecutorService.submit / Future",
+          "axes": [
+            "编程方式与任务组合",
+            "执行资源与线程池",
+            "结果和异常处理"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "spring:async",
+          "name": "Spring @Async",
+          "axes": [
+            "编程层次与组合关系",
+            "执行器配置",
+            "代理边界与异常处理"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "java:future",
+          "name": "Future",
+          "axes": [
+            "结果获取",
+            "阶段编排",
+            "异常传播"
+          ],
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": [
+        "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html"
+      ]
+    },
+    {
+      "semanticKey": "java:future",
+      "name": "Future",
+      "peers": [
+        {
+          "semanticKey": "java:completablefuture",
+          "name": "CompletableFuture",
+          "axes": [
+            "结果获取",
+            "任务编排",
+            "异常处理"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": []
+    },
+    {
+      "semanticKey": "design-pattern:singleton",
+      "name": "单例模式",
+      "peers": [
+        {
+          "semanticKey": "design-pattern:singleton-eager",
+          "name": "饿汉式单例",
+          "axes": [
+            "初始化时机",
+            "线程安全",
+            "资源与使用边界"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "design-pattern:singleton-dcl",
+          "name": "双重检查懒汉式单例",
+          "axes": [
+            "初始化时机",
+            "volatile与安全发布",
+            "复杂度与使用边界"
+          ],
+          "priority": "CORE",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "design-pattern:singleton-holder",
+          "name": "静态内部类单例",
+          "axes": [
+            "延迟初始化",
+            "类初始化保障",
+            "使用限制"
+          ],
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        },
+        {
+          "semanticKey": "design-pattern:singleton-enum",
+          "name": "枚举单例",
+          "axes": [
+            "实例创建",
+            "序列化与反射边界",
+            "适用限制"
+          ],
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CURRICULUM_COMMON_PROBLEM"
+          ]
+        }
+      ],
+      "referenceUrls": []
+    }
+  ]
+}

@@ -1,0 +1,398 @@
+{
+  "schemaVersion": "learning.v2",
+  "knowledgeId": "0c34aec1-56b5-4e98-be31-76560d77b21d",
+  "centerSemanticKey": "java:java.util.arraylist",
+  "technologyVersion": "java21",
+  "outlineVersionId": "outline-arraylist-1",
+  "outlineInputHash": "eb5353a909bc",
+  "dimensions": [
+    {
+      "id": "basics",
+      "presentation": "ARTICLE",
+      "state": "READY",
+      "article": {
+        "id": "basics",
+        "title": "ArrayList 的基本认识",
+        "interviewAnswer": {
+          "text": "ArrayList 是基于可调整容量数组实现的 List，元素按插入顺序保存，允许重复元素和按下标访问。它实现了 RandomAccess、Cloneable 和 Serializable，容量可以自动增长，但不会自动缩小，本身不保证线程安全。",
+          "claimIds": ["c-basics-1", "c-basics-2"]
+        },
+        "sections": [
+          {
+            "id": "definition",
+            "objectiveKey": "arraylist.definition",
+            "title": "定义与定位",
+            "bodyMarkdown": "ArrayList 是 List 接口最常用的实现之一，底层用对象引用数组保存元素，因此支持按下标随机访问。它适合读多写少、以顺序遍历和尾部追加为主的场景。",
+            "claimIds": ["c-basics-1", "c-basics-2"],
+            "sourceConceptIds": ["0c34aec1-56b5-4e98-be31-76560d77b21d"],
+            "codeExamples": []
+          }
+        ],
+        "followUps": [
+          {
+            "question": "ArrayList 和数组有什么区别？",
+            "answer": "数组长度固定，创建后不能改变；ArrayList 在数组之上维护 size 和扩容逻辑，容量不足时会申请更大的数组并复制元素，同时提供 add、remove 等集合操作。",
+            "claimIds": ["c-basics-2"]
+          }
+        ],
+        "relatedConcepts": [
+          {
+            "semanticKey": "java:java.util.list",
+            "name": "List",
+            "knowledgeId": null
+          }
+        ],
+        "claims": [
+          {
+            "id": "c-basics-1",
+            "text": "ArrayList 是基于可调整容量数组实现的 List，元素按插入顺序保存并允许重复元素。",
+            "origin": "DOCUMENT",
+            "supportIds": ["e-doc"],
+            "contextIds": [],
+            "verification": "VERIFIED_DOCUMENT",
+            "applicableVersions": []
+          },
+          {
+            "id": "c-basics-2",
+            "text": "ArrayList 实现 RandomAccess、Cloneable 和 Serializable，容量只增不减，且不保证线程安全。",
+            "origin": "REFERENCE",
+            "supportIds": ["e-ref"],
+            "contextIds": [],
+            "verification": "VERIFIED_REFERENCE",
+            "applicableVersions": ["java21"]
+          }
+        ],
+        "caveats": []
+      }
+    },
+    {
+      "id": "mechanism",
+      "presentation": "ARTICLE",
+      "state": "READY",
+      "article": {
+        "id": "mechanism",
+        "title": "ArrayList 的工作原理",
+        "interviewAnswer": {
+          "text": "ArrayList 底层是对象引用数组 elementData，size 表示已存元素数量，容量是数组长度。get 和 set 直接按下标定位，是 O(1)。尾部追加在容量足够时直接写入，容量不足时扩容并复制原有元素，因此尾部追加是均摊 O(1)，发生扩容的单次操作可能是 O(n)。在中间插入或删除需要移动后续元素，通常是 O(n)。如果能预估数据规模，可以提前指定容量来减少扩容复制。",
+          "claimIds": ["c-mech-1", "c-mech-2", "c-mech-3"]
+        },
+        "sections": [
+          {
+            "id": "storage",
+            "objectiveKey": "arraylist.storage",
+            "title": "存储与 size/容量",
+            "bodyMarkdown": "elementData 保存元素引用，size 是已存元素个数而不是数组长度。数组里存的是对象引用，元素对象本身仍分配在堆上。",
+            "claimIds": ["c-mech-1"],
+            "sourceConceptIds": ["05d9a038-6c26-44e3-a6b4-b15f24eef558"],
+            "codeExamples": []
+          },
+          {
+            "id": "capacity-growth",
+            "objectiveKey": "arraylist.capacity-growth",
+            "title": "容量与扩容",
+            "bodyMarkdown": "容量不足时申请更大的数组并把旧元素复制过去，单次扩容是 O(n)。默认增长策略在常见实现中约为原容量的 1.5 倍，具体倍率取决于 JDK 实现，不应写成 Java API 的永久保证。",
+            "claimIds": ["c-mech-2"],
+            "sourceConceptIds": [
+              "2a49c690-5177-4aab-b214-77eab0cdd802",
+              "05d9a038-6c26-44e3-a6b4-b15f24eef558"
+            ],
+            "codeExamples": [
+              {
+                "language": "java",
+                "code": "List<String> ids = new ArrayList<>(1024);\nfor (String id : source) {\n    ids.add(id);\n}",
+                "version": "java21"
+              }
+            ]
+          },
+          {
+            "id": "middle-mutation",
+            "objectiveKey": "arraylist.middle-mutation",
+            "title": "中间插入与删除",
+            "bodyMarkdown": "在中间位置插入或删除需要把后面的元素整体移动一位，成本与移动数量成正比，通常记作 O(n)。",
+            "claimIds": ["c-mech-3"],
+            "sourceConceptIds": [],
+            "codeExamples": []
+          }
+        ],
+        "followUps": [
+          {
+            "question": "为什么说 ArrayList 尾部追加是均摊 O(1)？",
+            "answer": "大多数追加不需要扩容，只有容量不足时才复制一次全部元素。把多次追加的总成本摊到每次操作上仍是常数级，因此是均摊 O(1)，但单次触发扩容的操作是 O(n)。",
+            "claimIds": ["c-mech-2"]
+          }
+        ],
+        "relatedConcepts": [],
+        "claims": [
+          {
+            "id": "c-mech-1",
+            "text": "ArrayList 用对象引用数组保存元素，size 表示已存元素数量，容量是数组长度。",
+            "origin": "DOCUMENT",
+            "supportIds": ["e-doc"],
+            "contextIds": [],
+            "verification": "VERIFIED_DOCUMENT",
+            "applicableVersions": []
+          },
+          {
+            "id": "c-mech-2",
+            "text": "容量不足时扩容并复制原有元素，尾部追加因此是均摊 O(1)，单次扩容可能是 O(n)。",
+            "origin": "REFERENCE",
+            "supportIds": ["e-ref"],
+            "contextIds": [],
+            "verification": "VERIFIED_REFERENCE",
+            "applicableVersions": ["java21"]
+          },
+          {
+            "id": "c-mech-3",
+            "text": "在中间插入或删除需要移动后续元素，通常是 O(n)。",
+            "origin": "DOCUMENT",
+            "supportIds": ["e-doc"],
+            "contextIds": [],
+            "verification": "VERIFIED_DOCUMENT",
+            "applicableVersions": []
+          }
+        ],
+        "caveats": []
+      }
+    },
+    {
+      "id": "practice",
+      "presentation": "ARTICLE",
+      "state": "UNAVAILABLE",
+      "article": null
+    },
+    {
+      "id": "comparison",
+      "presentation": "COMPARISONS",
+      "state": "READY",
+      "items": [
+        {
+          "id": "arraylist-vs-linkedlist",
+          "peer": {
+            "semanticKey": "java:java.util.linkedlist",
+            "name": "LinkedList",
+            "knowledgeId": "0c3f6dda-2865-4df3-b102-b31a39794692"
+          },
+          "priority": "CORE",
+          "order": 0,
+          "purpose": "在需要频繁按下标读取还是频繁在两端增删之间做选择。",
+          "rows": [
+            {
+              "axis": "随机访问",
+              "leftClaimId": "c-arr-1",
+              "rightClaimId": "c-ll-1",
+              "decisionClaimIds": ["c-dec-1"]
+            },
+            {
+              "axis": "中间插入",
+              "leftClaimId": "c-arr-1",
+              "rightClaimId": "c-ll-2",
+              "decisionClaimIds": []
+            }
+          ],
+          "decisionClaimIds": ["c-dec-1"],
+          "interviewAnswer": {
+            "text": "需要频繁按下标读取、以顺序遍历为主时选 ArrayList；需要在两端频繁增删、且很少随机访问时选 LinkedList。两者都不保证线程安全。",
+            "claimIds": ["c-dec-1"]
+          },
+          "claims": [
+            {
+              "id": "c-arr-1",
+              "text": "ArrayList 按下标访问是 O(1)，中间插入或删除需要移动后续元素。",
+              "origin": "DOCUMENT",
+              "supportIds": ["e-doc"],
+              "contextIds": [],
+              "verification": "VERIFIED_DOCUMENT",
+              "applicableVersions": []
+            },
+            {
+              "id": "c-ll-1",
+              "text": "LinkedList 按下标访问需要从头部或尾部遍历，是 O(n)。",
+              "origin": "DOCUMENT",
+              "supportIds": ["e-doc"],
+              "contextIds": [],
+              "verification": "VERIFIED_DOCUMENT",
+              "applicableVersions": []
+            },
+            {
+              "id": "c-ll-2",
+              "text": "LinkedList 已知节点位置的插入和删除只改指针，是 O(1)。",
+              "origin": "DOCUMENT",
+              "supportIds": ["e-doc"],
+              "contextIds": [],
+              "verification": "VERIFIED_DOCUMENT",
+              "applicableVersions": []
+            },
+            {
+              "id": "c-dec-1",
+              "text": "随机访问优先 ArrayList，两端增删且少随机访问优先 LinkedList。",
+              "origin": "GENERATED",
+              "supportIds": [],
+              "contextIds": ["e-doc"],
+              "verification": "UNVERIFIED",
+              "applicableVersions": []
+            }
+          ]
+        },
+        {
+          "id": "arraylist-vs-copyonwritearraylist",
+          "peer": {
+            "semanticKey": "java:java.util.concurrent.copyonwritearraylist",
+            "name": "CopyOnWriteArrayList",
+            "knowledgeId": "294f47d7-b780-459a-abd7-c4bcdee25a75"
+          },
+          "priority": "CORE",
+          "order": 1,
+          "purpose": "在读多写少且需要并发安全时选择。",
+          "rows": [
+            {
+              "axis": "线程安全",
+              "leftClaimId": "c-arr-2",
+              "rightClaimId": "c-cow-1",
+              "decisionClaimIds": ["c-dec-2"]
+            }
+          ],
+          "decisionClaimIds": ["c-dec-2"],
+          "interviewAnswer": {
+            "text": "ArrayList 不保证线程安全，共享可变实例时仍要外部同步；CopyOnWriteArrayList 通过写时复制实现并发读安全，适合读多写少且能接受弱一致性的场景。",
+            "claimIds": ["c-dec-2"]
+          },
+          "claims": [
+            {
+              "id": "c-arr-2",
+              "text": "ArrayList 不保证线程安全，多个线程修改同一实例需要外部同步。",
+              "origin": "REFERENCE",
+              "supportIds": ["e-ref"],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": ["java21"]
+            },
+            {
+              "id": "c-cow-1",
+              "text": "CopyOnWriteArrayList 写操作复制新数组，读操作不加锁，适合读多写少。",
+              "origin": "DOCUMENT",
+              "supportIds": ["e-doc"],
+              "contextIds": [],
+              "verification": "VERIFIED_DOCUMENT",
+              "applicableVersions": []
+            },
+            {
+              "id": "c-dec-2",
+              "text": "共享可变状态需要并发安全时用 CopyOnWriteArrayList，而不是直接共享普通 ArrayList。",
+              "origin": "GENERATED",
+              "supportIds": [],
+              "contextIds": ["e-doc"],
+              "verification": "UNVERIFIED",
+              "applicableVersions": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prerequisites",
+      "presentation": "ARTICLE",
+      "state": "READY",
+      "article": {
+        "id": "prerequisites",
+        "title": "理解 ArrayList 所需的基础",
+        "interviewAnswer": {
+          "text": "理解 ArrayList 只需要两点：数组支持按下标 O(1) 访问，以及数组长度固定、扩容必须复制。其余特性都可以由这两点推导出来。",
+          "claimIds": ["c-pre-1"]
+        },
+        "sections": [
+          {
+            "id": "array-basics",
+            "objectiveKey": "arraylist.prerequisite.array",
+            "title": "数组的随机访问",
+            "bodyMarkdown": "数组在内存中连续存放引用，给定下标可以直接计算出位置，所以按下标读取是 O(1)，这也是 ArrayList 随机访问快的原因。",
+            "claimIds": ["c-pre-1"],
+            "sourceConceptIds": [],
+            "codeExamples": []
+          }
+        ],
+        "followUps": [],
+        "relatedConcepts": [],
+        "claims": [
+          {
+            "id": "c-pre-1",
+            "text": "数组支持按下标 O(1) 访问，长度固定，扩容需要创建新数组并复制元素。",
+            "origin": "DOCUMENT",
+            "supportIds": ["e-doc"],
+            "contextIds": [],
+            "verification": "VERIFIED_DOCUMENT",
+            "applicableVersions": []
+          }
+        ],
+        "caveats": []
+      }
+    },
+    {
+      "id": "advanced",
+      "presentation": "ARTICLE",
+      "state": "READY",
+      "article": {
+        "id": "advanced",
+        "title": "ArrayList 的进阶问题",
+        "interviewAnswer": {
+          "text": "常见追问集中在扩容倍率与版本差异、序列化方式以及线程安全替代方案。扩容倍率属于具体 JDK 实现细节，讲清楚要说明版本；线程安全可以用 CopyOnWriteArrayList 或同步包装，但代价不同。",
+          "claimIds": ["c-adv-1"]
+        },
+        "sections": [
+          {
+            "id": "version-difference",
+            "objectiveKey": "arraylist.version-difference",
+            "title": "版本差异与实现边界",
+            "bodyMarkdown": "增长倍率取决于具体 JDK 实现，某个实现的 1.5 倍并不是 Java API 的保证。",
+            "claimIds": ["c-adv-1"],
+            "sourceConceptIds": [],
+            "codeExamples": []
+          }
+        ],
+        "followUps": [
+          {
+            "question": "ArrayList 是线程安全的吗？",
+            "answer": "不是。ArrayList 没有做同步；需要并发安全时可以使用 CopyOnWriteArrayList，或在外部用同步包装，但要根据读写比例权衡。",
+            "claimIds": ["c-adv-1"]
+          }
+        ],
+        "relatedConcepts": [],
+        "claims": [
+          {
+            "id": "c-adv-1",
+            "text": "ArrayList 不保证线程安全，扩容倍率属于具体 JDK 实现细节，需要带版本说明。",
+            "origin": "REFERENCE",
+            "supportIds": ["e-ref"],
+            "contextIds": [],
+            "verification": "VERIFIED_REFERENCE",
+            "applicableVersions": ["java21"]
+          }
+        ],
+        "caveats": []
+      }
+    }
+  ],
+  "evidence": [
+    {
+      "id": "e-doc",
+      "kind": "DOCUMENT",
+      "document": {
+        "documentId": "9e624bc4-9a06-4cd7-93e4-08453d6c4864",
+        "segmentIndex": 57,
+        "locator": "第 140 行",
+        "quote": "ArrayList 的底层是数组，随机访问快，中间插入删除需要移动元素。",
+        "textRevisionHash": "4a1b7536f803"
+      }
+    },
+    {
+      "id": "e-ref",
+      "kind": "REFERENCE",
+      "reference": {
+        "snapshotId": "ref-arraylist-api",
+        "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html",
+        "title": "ArrayList (Java SE 21)",
+        "version": "java21",
+        "contentHash": "0f1e2d3c4b5a"
+      }
+    }
+  ]
+}

@@ -1,165 +1,150 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
-import type { Knowledge, Relation } from '../stores/admin'
-import { layoutGraph } from '../utils/graphLayout'
+import { computed, nextTick, shallowRef, watch } from 'vue'
+import { useAdminStore, type Knowledge, type Relation } from '../stores/admin'
+import { graphDegrees, normalizeTopic } from '../utils/graphExplorer'
+import { buildKnowledgeOutline } from '../utils/knowledgeStructure'
+import { useKnowledgeLearning } from '../composables/useKnowledgeLearning'
+import { subjectHomes, subjectPath, useTeachingOutlines } from '../composables/useTeachingOutlines'
+import { isSourceHighlighted } from '../utils/sourceHighlights'
+import { type LearningRequest } from '../api/learning'
+import { hasKnowledgeSource } from '../api/knowledgeSource'
+import DimensionExplorer from './DimensionExplorer.vue'
+import SpaceKnowledgeBrowser from './SpaceKnowledgeBrowser.vue'
 import AppIcon from './AppIcon.vue'
+import KnowledgeReaderDrawer from './KnowledgeReaderDrawer.vue'
+import KnowledgeFilters from './KnowledgeFilters.vue'
 
-const props = defineProps<{ knowledge: Knowledge[]; relations: Relation[] }>()
-const selectedId = shallowRef('')
-
-const layout = computed(() =>
-  layoutGraph(
-    props.knowledge.map(item => ({ id: item.id, group: item.topic || item.scope || '' })),
-    props.relations.map(item => ({ from: item.from, to: item.to }))
-  )
-)
-const nodeById = computed(() => new Map(props.knowledge.map(item => [item.id, item])))
-const indexOf = computed(() => new Map(props.knowledge.map((item, position) => [position, item])))
-const linkedCount = computed(() => layout.value.nodes.filter(node => node.linked).length)
-const isolatedCount = computed(() => layout.value.nodes.length - linkedCount.value)
-const internalEdges = computed(() => layout.value.edges.filter(edge => edge.internal))
-
-const selected = computed(() => props.knowledge.find(item => item.id === selectedId.value) ?? null)
-const linked = computed(() => {
-  const result: { edge: Relation; target: Knowledge }[] = []
-  if (!selected.value) return result
-  const current = selected.value.id
-  for (const edge of props.relations) {
-    if (edge.from !== current && edge.to !== current) continue
-    const target = nodeById.value.get(edge.from === current ? edge.to : edge.from)
-    if (target) result.push({ edge, target })
-  }
-  return result
+const props=defineProps<{knowledge:Knowledge[];relations:Relation[];initialNode?:string;documentId?:string;apiBase?:string;request?:LearningRequest;documents?:{id:string;knowledgeIds?:string[]}[]}>()
+const emit=defineEmits<{focus:[id:string]}>()
+const centerId=shallowRef(''),readingId=shallowRef(''),detailOpen=shallowRef(false)
+const readingDocumentId = shallowRef<string>()
+const graphQuery=shallowRef(''),graphTopic=shallowRef(''),graphHighlights=shallowRef(false)
+const directoryOpen=shallowRef(false),showLearning=shallowRef(false)
+const graphTopics=computed(()=>[...new Set(props.knowledge.map(n=>n.topic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(name=>({value:normalizeTopic(name),label:name})))
+const briefReading=shallowRef(false),sourceAvailable=shallowRef(false)
+watch([centerId,()=>props.documentId],async([id,doc],_,onCleanup)=>{let active=true;onCleanup(()=>{active=false});sourceAvailable.value=false;if(id){const found=await hasKnowledgeSource(id,doc,apiBase,requestFn);if(active)sourceAvailable.value=found}})
+const admin = useAdminStore()
+const apiBase=props.apiBase??'/admin', requestFn=props.request
+const documentList=computed(()=>props.documents??admin.data.documents)
+const learning=useKnowledgeLearning({apiBase,request:requestFn})
+type ReaderTarget=
+ | {kind:'item';profileId:string;versionId:string;itemId:string}
+ | {kind:'dimension';profileId:string;versionId:string;dimensionId:string;query?:string}
+const learningTarget=shallowRef<ReaderTarget|null>(null)
+const selected=computed(()=>props.knowledge.find(n=>n.id===centerId.value))
+const { outlines, loading: outlineLoading } = useTeachingOutlines(() => props.documentId && props.documentId !== 'all'
+  ? props.documentId : documentList.value.map(document => document.id).join(','), {apiBase,request:requestFn})
+const outlineHomes = computed(() => outlines.value.map(outline => ({
+  documentId: outline.documentId,
+  homes: subjectHomes(outline),
+})))
+const firstPublishedSubject = computed(() => {
+  const subjects = outlines.value.flatMap(outline => outline.units.flatMap(group => group.children))
+  const available = new Map(props.knowledge.map(node => [node.id, node]))
+  return subjects.map(subject => available.get(subject.subjectKnowledgeId ?? '')).find(Boolean)
 })
-const focusedIds = computed(() => {
-  const ids = new Set<string>()
-  if (!selected.value) return ids
-  ids.add(selected.value.id)
-  for (const item of linked.value) ids.add(item.target.id)
-  return ids
+const learningContext = computed(() => {
+  const id = centerId.value
+  const preferredDocuments = selected.value?.documentPaths?.filter(path => !path.reference) ?? []
+  const outline = preferredDocuments.map(path => outlineHomes.value.find(item => item.documentId === path.documentId))
+    .find(item => item?.homes.has(id)) ?? outlineHomes.value.find(item => item.homes.has(id))
+  const home = outline?.homes.get(id)
+  const documentId = props.documentId && props.documentId !== 'all'
+    ? props.documentId : outline?.documentId ?? documentList.value.find(document => document.knowledgeIds?.includes(id))?.id
+  return { id: home?.subjectKnowledgeId ?? id, documentId, home }
 })
-
-// Zoom and pan are applied to an SVG group, so nodes stay vector-crisp.
-const scale = ref(1)
-const translate = ref({ x: 0, y: 0 })
-const svg = ref<SVGSVGElement>()
-const dragging = ref(false)
-let dragStart = { clientX: 0, clientY: 0, origin: { x: 0, y: 0 }, moved: false }
-let dragAnchor = { x: 0, y: 0 }
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value))
+const readingKnowledge=computed(()=>props.knowledge.find(n=>n.id===(readingId.value||centerId.value)))
+const readingChildren = computed(() => {
+  if (learningTarget.value?.kind !== 'dimension') return []
+  const outline = outlines.value.find(item => item.documentId === readingDocumentId.value)
+  const topic = subjectPath(outline?.units ?? [], readingId.value).at(-1)
+  return (topic?.children ?? []).filter(unit =>
+    !!unit.subjectKnowledgeId && unit.dimensionId === (learningTarget.value?.kind === 'dimension' ? learningTarget.value.dimensionId : null))
+    .map(unit => ({ id: unit.subjectKnowledgeId!, title: unit.title }))
+})
+function followTeachingChild(id: string) {
+  detailOpen.value = false
+  focus(id)
 }
-function clientToUser(clientX: number, clientY: number) {
-  const element = svg.value
-  if (!element) return { x: clientX, y: clientY }
-  const matrix = element.getScreenCTM()
-  if (!matrix) return { x: clientX, y: clientY }
-  const point = element.createSVGPoint()
-  point.x = clientX
-  point.y = clientY
-  const mapped = point.matrixTransform(matrix.inverse())
-  return { x: mapped.x, y: mapped.y }
+const isHighlight=(node:Knowledge)=>isSourceHighlighted(node,props.documentId)
+const graphNodes=computed(()=>props.knowledge.map(node=>({...node,sourceHighlighted:isHighlight(node)})))
+const degrees=computed(()=>graphDegrees(props.knowledge,props.relations))
+const ranked=computed(()=>[...props.knowledge].sort((a,b)=>Number(isHighlight(b))-Number(isHighlight(a))||(degrees.value.get(b.id)??0)-(degrees.value.get(a.id)??0)||a.name.localeCompare(b.name,'zh-CN')))
+function readKnowledge(id=centerId.value){briefReading.value=false;learningTarget.value=null;readingId.value=id;readingDocumentId.value=props.documentId;detailOpen.value=true}
+function selectKnowledge(id:string){directoryOpen.value=false;briefReading.value=false;focus(id)}
+function openLearningItem(payload:{versionId:string;itemId:string}){
+ const profileId=learning.summary.value?.profileId
+ if(!profileId)return
+ readingId.value=learningContext.value.id
+ readingDocumentId.value=learningContext.value.documentId
+ learningTarget.value={kind:'item',profileId,versionId:payload.versionId,itemId:payload.itemId};detailOpen.value=true
 }
-function zoomAt(factor: number, clientX?: number, clientY?: number) {
-  const next = clamp(scale.value * factor, 0.6, 9)
-  const ratio = next / scale.value
-  const anchor =
-    clientX !== undefined && clientY !== undefined
-      ? clientToUser(clientX, clientY)
-      : { x: 500, y: 350 }
-  translate.value = {
-    x: anchor.x - (anchor.x - translate.value.x) * ratio,
-    y: anchor.y - (anchor.y - translate.value.y) * ratio,
-  }
-  scale.value = next
+function openLearningDimension(payload:{versionId:string;dimensionId:string;query?:string}){
+ briefReading.value=false
+ const profileId=learning.summary.value?.profileId
+ if(!profileId)return
+ readingId.value=learningContext.value.id
+ readingDocumentId.value=learningContext.value.documentId
+ learningTarget.value={kind:'dimension',profileId,versionId:payload.versionId,dimensionId:payload.dimensionId};detailOpen.value=true
 }
-function onWheel(event: WheelEvent) {
-  zoomAt(Math.exp(-event.deltaY * 0.0012), event.clientX, event.clientY)
+async function openSection(value:{knowledgeId:string;query:string}){
+ directoryOpen.value=false;focus(value.knowledgeId);await nextTick()
+ const documentId = learningContext.value.documentId
+ const data=await learning.load(value.knowledgeId,documentId)
+ if(!data?.versionId||centerId.value!==value.knowledgeId)return
+ readingId.value=value.knowledgeId
+ readingDocumentId.value=documentId
+ learningTarget.value={kind:'dimension',profileId:data.profileId,versionId:data.versionId,dimensionId:/头插|尾插|版本/.test(value.query)?'advanced':'mechanism',query:value.query};detailOpen.value=true
 }
-function resetView() {
-  scale.value = 1
-  translate.value = { x: 0, y: 0 }
+function generateLearning(){void learning.generate(learningContext.value.id,learningContext.value.documentId)}
+function retryLearning(){void learning.load(learningContext.value.id,learningContext.value.documentId,undefined,true)}
+function focus(id:string,openLearning=true){
+ if(!props.knowledge.some(n=>n.id===id))return
+ if(openLearning)showLearning.value=true
+ centerId.value=id;emit('focus',id)
 }
-function onPointerDown(event: PointerEvent) {
-  if (event.button !== 0) return
-  dragAnchor = clientToUser(event.clientX, event.clientY)
-  dragStart = {
-    clientX: event.clientX,
-    clientY: event.clientY,
-    origin: { ...translate.value },
-    moved: false,
-  }
-  dragging.value = true
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-}
-function onPointerMove(event: PointerEvent) {
-  if (!dragging.value) return
-  if (
-    Math.abs(event.clientX - dragStart.clientX) + Math.abs(event.clientY - dragStart.clientY) >
-    4
-  ) {
-    dragStart.moved = true
-  }
-  const current = clientToUser(event.clientX, event.clientY)
-  translate.value = {
-    x: dragStart.origin.x + (current.x - dragAnchor.x),
-    y: dragStart.origin.y + (current.y - dragAnchor.y),
-  }
-}
-function onPointerUp(event: PointerEvent) {
-  dragging.value = false
-  ;(event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId)
-}
-function selectNode(id: string) {
-  if (dragStart.moved) return
-  selectedId.value = selectedId.value === id ? '' : id
-}
-function isFocusedEdge(from: number, to: number) {
-  if (!selected.value) return false
-  const current = selected.value.id
-  return layout.value.nodes[from]?.id === current || layout.value.nodes[to]?.id === current
-}
-// Cross-topic relations are the main source of visual noise; show them only for
-// the node the reader is inspecting.
-const crossEdges = computed(() =>
-  selected.value
-    ? layout.value.edges.filter(edge => !edge.internal && isFocusedEdge(edge.from, edge.to))
-    : []
-)
-function radius(degree: number) {
-  return 3.5 + Math.min(degree, 14) * 0.6
-}
-const showAllLabels = computed(() => linkedCount.value <= 25 || scale.value >= 2.2)
-const zoomLabel = computed(() => `${Math.round(scale.value * 100)}%`)
+function backToGraph(){showLearning.value=false}
+watch([()=>props.knowledge, outlineLoading],()=>{
+ if(outlineLoading.value||selected.value)return
+ const first=props.knowledge.find(n=>n.id===props.initialNode)??firstPublishedSubject.value??buildKnowledgeOutline(ranked.value,props.documentId)[0]?.items[0]??ranked.value[0]
+ if(first)focus(first.id,false);else centerId.value=''
+},{immediate:true})
+watch(()=>props.initialNode,id=>{if(id&&id!==centerId.value)focus(id,false)})
+watch([() => learningContext.value.id, () => learningContext.value.documentId, outlineLoading, centerId], ([id, documentId, waiting]) => {
+  learningTarget.value = null
+  if (!waiting) void learning.load(id, documentId)
+}, { immediate: true })
 </script>
 <template>
- <section class="graph-workspace" aria-label="知识图谱工作区">
-  <div class="graph-field">
-   <div class="graph-caption"><span class="graph-key"/>按主题分组<span class="muted">{{ knowledge.length }} 知识 · {{ relations.length }} 关系 · {{ layout.clusters.length }} 组 · {{ isolatedCount }} 未关联</span><span class="graph-hint">滚轮缩放 · 拖动平移 · 点节点看关联</span></div>
-   <div v-if="knowledge.length" class="graph-stage" :class="{dragging}" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp">
-    <svg ref="svg" class="graph-canvas" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
-     <g :transform="`translate(${translate.x} ${translate.y}) scale(${scale})`">
-      <g class="graph-clusters"><g v-for="cell in layout.clusters" :key="cell.index"><rect :x="cell.x+5" :y="cell.y+4" :width="cell.width-10" :height="cell.height-8" rx="10"/><text :x="cell.x+14" :y="cell.y+18">{{ cell.name }}<tspan dx="6" class="graph-cluster-count">{{ cell.count }}</tspan></text></g></g>
-      <g class="graph-edges"><path v-for="edge in internalEdges" :key="edge.key" :d="edge.path" :class="{focused:isFocusedEdge(edge.from,edge.to)}"/><path v-for="edge in crossEdges" :key="`x-${edge.key}`" class="cross" :d="edge.path"/></g>
-      <g v-if="layout.splitY!==null" class="graph-divider"><line :x1="0" :y1="layout.splitY" :x2="1000" :y2="layout.splitY"/><text :x="14" :y="layout.splitY-10">未关联知识点 {{ isolatedCount }}</text></g>
-      <g class="graph-nodes">
-       <g v-for="(node, position) in layout.nodes" :key="node.id" class="graph-node" :class="{selected:selectedId===node.id,dim:focusedIds.size>0&&!focusedIds.has(node.id),isolated:!node.linked}" :transform="`translate(${node.x} ${node.y})`" role="button" tabindex="0" :aria-label="`选择${indexOf.get(position)?.name??''}`" @click="selectNode(node.id)" @keydown.enter.prevent="selectNode(node.id)">
-        <circle :r="node.linked?radius(node.degree):3.2" :class="{foundation:indexOf.get(position)?.scope==='公共基础'}"/>
-        <text v-if="showAllLabels||focusedIds.has(node.id)||node.degree>=8||!node.linked" class="graph-label" :y="(node.linked?radius(node.degree):3.2)+11" text-anchor="middle">{{ indexOf.get(position)?.name }}</text>
-       </g>
-      </g>
-     </g>
-    </svg>
-    <div class="graph-controls">
-     <button type="button" aria-label="放大" @click="zoomAt(1.25)">+</button>
-     <button type="button" aria-label="缩小" @click="zoomAt(0.8)">−</button>
-     <button type="button" class="graph-reset" aria-label="重置视图" @click="resetView">重置</button>
-     <span class="graph-zoom">{{ zoomLabel }}</span>
-    </div>
+ <section class="knowledge-explorer" aria-label="文档知识探索">
+  <header class="workspace-toolbar">
+   <div class="workspace-leading"><slot name="leading" :learning="showLearning"/></div>
+   <div class="workspace-tools">
+    <el-input v-model="graphQuery" class="workspace-search" clearable placeholder="搜索知识节点" aria-label="搜索图谱知识"><template #prefix><AppIcon name="search" :size="16"/></template></el-input>
+    <KnowledgeFilters v-model:topic="graphTopic" v-model:highlights="graphHighlights" context="space" :topics="graphTopics" :show-tags="false"/>
+    <el-popover v-model:visible="directoryOpen" trigger="click" placement="bottom-start" :width="360" :show-arrow="false" popper-class="workspace-directory-popover">
+     <template #reference><button class="workspace-tool" :class="{active:directoryOpen}" aria-label="知识目录"><AppIcon name="library" :size="17"/>目录<AppIcon name="down" :size="14"/></button></template>
+     <div class="workspace-directory"><SpaceKnowledgeBrowser :items="ranked" :selected-id="centerId" :document-id="documentId" :outlines="outlines" @select="selectKnowledge" @read="readKnowledge" @section="openSection"/></div>
+    </el-popover>
+    <button v-if="graphTopic||graphHighlights" class="workspace-tool" @click="graphTopic='';graphHighlights=false">清除筛选</button>
    </div>
-   <div v-else class="empty-state"><AppIcon name="network" :size="28"/><h3>暂无已入库知识</h3><RouterLink to="/documents" class="text-button">去确认候选</RouterLink></div>
+  </header>
+  <div class="explorer-main" aria-label="知识图谱画布">
+   <div v-if="!knowledge.length" class="empty-state"><AppIcon name="network" :size="30"/><h3>暂无已入库知识</h3><RouterLink :to="apiBase==='/user'?'/user/space':'/documents'" class="text-button">查看文档解析结果</RouterLink></div>
+   <DimensionExplorer v-else :knowledge="graphNodes" :relations="relations" :center-id="centerId" :graph-query="graphQuery" :graph-topic="graphTopic" :graph-highlights="graphHighlights" :show-learning="showLearning" :document-id="documentId" :api-base="apiBase" :request-fn="requestFn" :learning="learning.summary.value" :learning-loading="outlineLoading||learning.loading.value" :learning-generating="learning.generating.value" :learning-stage="learning.stage.value" :learning-error="learning.error.value" @focus="focus" @read="readKnowledge" @open-learning="openLearningItem" @open-dimension="openLearningDimension" @generate="generateLearning" @retry="retryLearning" @back="backToGraph"/>
   </div>
-  <aside class="graph-inspector" v-if="selected" aria-live="polite"><div class="inspector-kicker">{{ selected.scope }}<span>/</span>{{ selected.topic||'未分类' }}</div><h2>{{ selected.name }}</h2><p class="definition">{{ selected.summary }}</p><div class="inspector-section"><h3>关联知识 <span>{{ linked.length }}</span></h3><button v-for="item in linked" :key="item.edge.id" class="linked-node" @click="selectNode(item.target.id)"><span>{{ item.target.name }}</span><small>{{ item.edge.type }}</small><AppIcon name="right" :size="14"/></button><p v-if="!linked.length" class="muted small">暂无关联</p></div><div class="inspector-bottom"><span class="mono">{{ selected.semanticKey }}</span><RouterLink :to="`/knowledge?edit=${selected.id}`" class="button secondary">编辑知识<AppIcon name="arrow" :size="15"/></RouterLink></div></aside>
+  <KnowledgeReaderDrawer v-model="detailOpen" :knowledge="readingKnowledge" :document-id="readingDocumentId" :learning-target="learningTarget" :api-base="apiBase" :request-fn="requestFn" :teaching-children="readingChildren" :brief="briefReading" @follow-teaching-child="followTeachingChild"/>
  </section>
 </template>
+<style scoped>
+.knowledge-explorer { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; background:var(--surface); overflow:hidden; }
+.workspace-toolbar { flex:none; display:flex; align-items:center; gap:20px; min-height:60px; padding:10px 20px; border-bottom:1px solid var(--border); background:var(--surface); }
+.workspace-leading { display:flex; align-items:center; gap:12px; min-width:0; flex:none; }
+.workspace-tools { display:flex; align-items:center; gap:10px; flex:1; min-width:0; }
+.workspace-search { width:clamp(170px,23vw,320px); }
+.workspace-tool { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; border:0; background:transparent; border-radius:var(--radius-sm); height:36px; padding:0 10px; color:var(--text); font-size:13px; }
+.workspace-tool:hover,.workspace-tool.active { color:var(--accent); background:var(--active); }
+.workspace-directory { display:flex; flex-direction:column; height:min(560px,70vh); min-height:180px; }
+.explorer-main { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
+@media(max-width:900px) { .workspace-toolbar { flex-wrap:wrap; gap:8px; padding:8px 12px; } .workspace-tools { flex:1 1 auto; } .workspace-search { width:180px; } }
+</style>

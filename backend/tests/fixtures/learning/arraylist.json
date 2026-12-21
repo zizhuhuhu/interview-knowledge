@@ -1,0 +1,637 @@
+{
+  "schemaVersion": "learning.v1",
+  "knowledgeId": "0c34aec1-56b5-4e98-be31-76560d77b21d",
+  "centerSemanticKey": "java:java.util.arraylist",
+  "technologyVersion": "java21",
+  "evidence": [
+    {
+      "id": "ev-doc-util",
+      "kind": "DOCUMENT",
+      "document": {
+        "documentId": "9e624bc4-9a06-4cd7-93e4-08453d6c4864",
+        "segmentIndex": 162,
+        "locator": "2. ArrayList 和 LinkedList 有什么区别？",
+        "quote": "ArrayList 和 LinkedList 有什么区别",
+        "textRevisionHash": "pending-p2"
+      }
+    },
+    {
+      "id": "ev-doc-vector",
+      "kind": "DOCUMENT",
+      "document": {
+        "documentId": "9e624bc4-9a06-4cd7-93e4-08453d6c4864",
+        "segmentIndex": 339,
+        "locator": "ArrayList 与 Vector",
+        "quote": "Vector",
+        "textRevisionHash": "pending-p2"
+      }
+    },
+    {
+      "id": "ev-ref-linkedlist",
+      "kind": "REFERENCE",
+      "reference": {
+        "snapshotId": "ref-linkedlist-21",
+        "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedList.html",
+        "title": "LinkedList (Java SE 21)",
+        "version": "java21",
+        "contentHash": "pending-p2"
+      }
+    },
+    {
+      "id": "ev-ref-cowal",
+      "kind": "REFERENCE",
+      "reference": {
+        "snapshotId": "ref-cowal-21",
+        "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CopyOnWriteArrayList.html",
+        "title": "CopyOnWriteArrayList (Java SE 21)",
+        "version": "java21",
+        "contentHash": "pending-p2"
+      }
+    },
+    {
+      "id": "ev-ref-arraylist",
+      "kind": "REFERENCE",
+      "reference": {
+        "snapshotId": "ref-arraylist-21",
+        "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ArrayList.html",
+        "title": "ArrayList (Java SE 21)",
+        "version": "java21",
+        "contentHash": "pending-p2"
+      }
+    }
+  ],
+  "dimensions": [
+    {
+      "id": "basics",
+      "state": "READY",
+      "total": 1,
+      "items": [
+        {
+          "id": "arraylist-identity",
+          "title": "动态数组实现的 List",
+          "summary": "ArrayList 是随机访问快、允许重复与 null 的有序列表实现。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "REFERENCE",
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "CENTER_IDENTITY"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.util.list",
+              "name": "List",
+              "knowledgeId": null
+            }
+          ],
+          "bodyMarkdown": "ArrayList 以可增长数组保存元素，按下标定位是常数时间。",
+          "claims": [
+            {
+              "id": "cl-identity-1",
+              "text": "ArrayList 是可调整大小的数组实现，支持按索引直接访问。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": [
+            "非线程安全，多线程共享需外部同步。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mechanism",
+      "state": "READY",
+      "total": 2,
+      "items": [
+        {
+          "id": "arraylist-index-access",
+          "title": "下标访问",
+          "summary": "按下标读写是常数时间开销。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "MECHANISM_CORE"
+          ],
+          "relatedConcepts": [],
+          "bodyMarkdown": "元素存放在连续数组中，索引计算后直接定位。",
+          "claims": [
+            {
+              "id": "cl-index-1",
+              "text": "size、isEmpty、get、set 等操作以常数时间运行。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": []
+        },
+        {
+          "id": "arraylist-grow",
+          "title": "扩容与元素搬移",
+          "summary": "尾部追加均摊常数时间，单次扩容可能搬移全部元素。",
+          "priority": "CORE",
+          "order": 1,
+          "origins": [
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "MECHANISM_CORE",
+            "VERSION_BOUNDARY"
+          ],
+          "relatedConcepts": [],
+          "bodyMarkdown": "容量不足时申请更大数组并复制旧元素，因此单次追加可能是线性开销。",
+          "claims": [
+            {
+              "id": "cl-grow-1",
+              "text": "尾部追加操作以均摊常数时间运行。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-grow-2",
+              "text": "具体增长倍数属于实现细节，不是 API 保证。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": [
+            "不要把常见实现的 1.5 倍扩容当作标准规定。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "state": "READY",
+      "total": 1,
+      "items": [
+        {
+          "id": "arraylist-capacity",
+          "title": "容量规划",
+          "summary": "数据量可预估时先给容量，减少中途扩容。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "PRACTICE_SELECTION"
+          ],
+          "relatedConcepts": [],
+          "bodyMarkdown": "按已知规模初始化容量，可避免多次数组复制。",
+          "claims": [
+            {
+              "id": "cl-capacity-1",
+              "text": "在知道大致规模时预先指定容量可以减少扩容次数。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": []
+        }
+      ]
+    },
+    {
+      "id": "comparison",
+      "state": "READY",
+      "total": 4,
+      "items": [
+        {
+          "id": "arraylist-vs-linkedlist",
+          "title": "与 LinkedList 对比",
+          "summary": "按访问、定位与修改成本区分两种 List 实现。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "DOCUMENT",
+            "REFERENCE",
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "SAME_INTERFACE_ALTERNATIVE",
+            "SOURCE_STARRED_QUESTION"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.util.linkedlist",
+              "name": "LinkedList",
+              "knowledgeId": "0c3f6dda-2865-4df3-b102-b31a39794692"
+            }
+          ],
+          "bodyMarkdown": "两者都实现 List，但底层存储不同，选择取决于访问模式。",
+          "claims": [
+            {
+              "id": "cl-ll-left-1",
+              "text": "ArrayList 按下标读写是常数时间开销。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [
+                "ev-doc-util"
+              ],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-ll-right-1",
+              "text": "LinkedList 按索引访问需要从头或尾遍历定位，是线性开销。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-linkedlist"
+              ],
+              "contextIds": [
+                "ev-doc-util"
+              ],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-ll-decide-1",
+              "text": "以随机访问为主时优先 ArrayList；以两端增删为主时可考虑 LinkedList。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist",
+                "ev-ref-linkedlist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": {
+            "peer": {
+              "semanticKey": "java:java.util.linkedlist",
+              "name": "LinkedList",
+              "knowledgeId": "0c3f6dda-2865-4df3-b102-b31a39794692"
+            },
+            "purpose": "同类 List 实现的选型依据。",
+            "rows": [
+              {
+                "axis": "按索引访问",
+                "leftClaimId": "cl-ll-left-1",
+                "rightClaimId": "cl-ll-right-1",
+                "decisionClaimIds": [
+                  "cl-ll-decide-1"
+                ]
+              }
+            ]
+          },
+          "codeExamples": [],
+          "caveats": [
+            "不能笼统断言 LinkedList 增删一定更快：定位成本可能是线性的。",
+            "已定位节点的链接调整才是常数时间。"
+          ]
+        },
+        {
+          "id": "arraylist-vs-cowal",
+          "title": "与 CopyOnWriteArrayList 对比",
+          "summary": "并发场景下的另一种 List：读多写少，写操作复制整个数组。",
+          "priority": "CORE",
+          "order": 1,
+          "origins": [
+            "REFERENCE",
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "CONCURRENT_ALTERNATIVE"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.util.concurrent.copyonwritearraylist",
+              "name": "CopyOnWriteArrayList",
+              "knowledgeId": null
+            }
+          ],
+          "bodyMarkdown": "它通过写时复制保证遍历时的快照语义，代价是写操作开销大。",
+          "claims": [
+            {
+              "id": "cl-cowal-left-1",
+              "text": "CopyOnWriteArrayList 是独立类型，并非 ArrayList 的子类。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-cowal"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-cowal-right-1",
+              "text": "写操作会复制底层数组，因此更适合读多写少。",
+              "origin": "REFERENCE",
+              "supportIds": [
+                "ev-ref-cowal"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_REFERENCE",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": {
+            "peer": {
+              "semanticKey": "java:java.util.concurrent.copyonwritearraylist",
+              "name": "CopyOnWriteArrayList",
+              "knowledgeId": null
+            },
+            "purpose": "从并发语义与写成本区分。",
+            "rows": [
+              {
+                "axis": "写操作成本",
+                "leftClaimId": "cl-cowal-left-1",
+                "rightClaimId": "cl-cowal-right-1",
+                "decisionClaimIds": []
+              }
+            ]
+          },
+          "codeExamples": [],
+          "caveats": [
+            "不要把快照迭代说成所有集合的通用安全语义。"
+          ]
+        },
+        {
+          "id": "arraylist-vs-vector",
+          "title": "与 Vector 对比",
+          "summary": "历史同步容器，方法级同步带来锁开销。",
+          "priority": "SUPPLEMENTARY",
+          "order": 2,
+          "origins": [
+            "DOCUMENT",
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "SOURCE_COMPARISON_SECTION",
+            "LEGACY_SYNCHRONIZED"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.util.vector",
+              "name": "Vector",
+              "knowledgeId": null
+            }
+          ],
+          "bodyMarkdown": "Vector 的方法加同步，新代码通常用 ArrayList 配合显式同步。",
+          "claims": [
+            {
+              "id": "cl-vector-left-1",
+              "text": "ArrayList 的方法本身不做同步。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-vector-right-1",
+              "text": "Vector 的公开方法以同步方式实现。",
+              "origin": "DOCUMENT",
+              "supportIds": [
+                "ev-doc-vector"
+              ],
+              "contextIds": [],
+              "verification": "VERIFIED_DOCUMENT",
+              "applicableVersions": []
+            }
+          ],
+          "comparison": {
+            "peer": {
+              "semanticKey": "java:java.util.vector",
+              "name": "Vector",
+              "knowledgeId": null
+            },
+            "purpose": "历史容器与现代替代。",
+            "rows": [
+              {
+                "axis": "同步方式",
+                "leftClaimId": "cl-vector-left-1",
+                "rightClaimId": "cl-vector-right-1",
+                "decisionClaimIds": []
+              }
+            ]
+          },
+          "codeExamples": [],
+          "caveats": []
+        },
+        {
+          "id": "arraylist-vs-hashset",
+          "title": "与 HashSet 对比",
+          "summary": "跨类别比较：有序可重复列表与无序去重集合的语义差异。",
+          "priority": "SUPPLEMENTARY",
+          "order": 3,
+          "origins": [
+            "DOCUMENT",
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "SOURCE_COMPARISON_SECTION",
+            "CROSS_CATEGORY"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.util.hashset",
+              "name": "HashSet",
+              "knowledgeId": null
+            }
+          ],
+          "bodyMarkdown": "两者解决的问题不同，比较目的在明确重复与顺序语义。",
+          "claims": [
+            {
+              "id": "cl-hashset-left-1",
+              "text": "ArrayList 允许重复元素并保持插入顺序。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            },
+            {
+              "id": "cl-hashset-right-1",
+              "text": "HashSet 不保存重复元素，也不保证迭代顺序。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": {
+            "peer": {
+              "semanticKey": "java:java.util.hashset",
+              "name": "HashSet",
+              "knowledgeId": null
+            },
+            "purpose": "跨类别的语义差异。",
+            "rows": [
+              {
+                "axis": "重复与顺序",
+                "leftClaimId": "cl-hashset-left-1",
+                "rightClaimId": "cl-hashset-right-1",
+                "decisionClaimIds": []
+              }
+            ]
+          },
+          "codeExamples": [],
+          "caveats": []
+        }
+      ]
+    },
+    {
+      "id": "prerequisites",
+      "state": "READY",
+      "total": 1,
+      "items": [
+        {
+          "id": "arraylist-needs-array",
+          "title": "数组与索引成本",
+          "summary": "先理解数组的连续存储与索引定位。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "PREREQUISITE_BASIC"
+          ],
+          "relatedConcepts": [
+            {
+              "semanticKey": "java:java.array",
+              "name": "数组",
+              "knowledgeId": null
+            }
+          ],
+          "bodyMarkdown": "连续存储与常数时间索引是理解 ArrayList 成本的基础。",
+          "claims": [
+            {
+              "id": "cl-pre-1",
+              "text": "数组支持按索引常数时间定位元素。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": []
+        }
+      ]
+    },
+    {
+      "id": "advanced",
+      "state": "READY",
+      "total": 1,
+      "items": [
+        {
+          "id": "arraylist-iterator",
+          "title": "迭代与并发修改",
+          "summary": "迭代期间结构性修改会触发快速失败检查。",
+          "priority": "CORE",
+          "order": 0,
+          "origins": [
+            "GENERATED"
+          ],
+          "reasonCodes": [
+            "ADVANCED_FOLLOWUP"
+          ],
+          "relatedConcepts": [],
+          "bodyMarkdown": "迭代器发现结构性修改时抛异常，这是错误检测而非线程安全保证。",
+          "claims": [
+            {
+              "id": "cl-adv-1",
+              "text": "迭代期间的结构性修改会触发 fail-fast 检查。",
+              "origin": "GENERATED",
+              "supportIds": [
+                "ev-ref-arraylist"
+              ],
+              "contextIds": [],
+              "verification": "UNVERIFIED",
+              "applicableVersions": [
+                "java21"
+              ]
+            }
+          ],
+          "comparison": null,
+          "codeExamples": [],
+          "caveats": [
+            "fail-fast 不是线程安全机制。"
+          ]
+        }
+      ]
+    }
+  ]
+}

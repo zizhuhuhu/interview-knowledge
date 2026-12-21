@@ -1,15 +1,17 @@
-"""Candidate review: the only path from model output into the public graph.
+"""Validated model candidates are ingested into the public knowledge graph.
 
-A candidate is approved by an administrator, never automatically. Relations are
-only written when both endpoints already exist, so a document cannot invent a
-public relationship between two unapproved concepts.
+Concepts are written before relations. A relation is only created when both
+endpoints resolve to existing graph nodes, preventing dangling graph edges.
 """
 
 import re
 from uuid import uuid4
 
+from sqlalchemy import func, select
+
 from app.errors import AppError
 from app.graph import GraphRepository
+from app.learning_store import enqueue_missing_learning
 from app.models import AuditLog, Document, KnowledgeCandidate, utcnow
 from app.schemas import KnowledgeInput, RelationInput, SourceInput
 
@@ -70,8 +72,22 @@ def semantic_key(
     return derived, None
 
 
-def _endpoint_id(graph: GraphRepository, name: str) -> str:
+def _endpoint_id(db, graph: GraphRepository, document: Document, name: str) -> str:
     key = " ".join(name.split()).lower()
+    if not key:
+        return ""
+    local = db.scalars(
+        select(KnowledgeCandidate.created_knowledge_id)
+        .where(
+            KnowledgeCandidate.document_id == document.id,
+            KnowledgeCandidate.kind == "CONCEPT",
+            KnowledgeCandidate.status.in_(("APPROVED", "PENDING")),
+            func.lower(KnowledgeCandidate.name) == key,
+        )
+        .distinct()
+    ).all()
+    if local:
+        return local[0] if len(local) == 1 and local[0] else ""
     return graph.match_knowledge([key]).get(key, "")
 
 
@@ -83,6 +99,7 @@ def approve(
     *,
     publish: bool,
     actor_id: str,
+    learning_schema: str | None = None,
 ) -> str:
     """Write one approved candidate and return the created graph id."""
     if candidate.created_knowledge_id:
@@ -91,18 +108,18 @@ def approve(
     payload = candidate.payload or {}
 
     if candidate.kind == "CONCEPT":
-        key, existing = (None, None)
-        if not candidate.matched_id:
-            key, existing = semantic_key(graph, candidate, document)
-        if candidate.matched_id:
-            knowledge_id = candidate.matched_id
-        elif existing:
+        key, existing = semantic_key(graph, candidate, document)
+        if not payload.get("semanticKey"):
+            existing = candidate.matched_id or existing
+        if existing:
             # The model reused a semantic key: the node already exists, so link it
             # and keep this candidate's name resolvable for later relations.
             knowledge_id = existing
+            if existing != candidate.matched_id:
+                graph.add_alias(existing, candidate.name, actor_id)
             candidate.matched_id = existing
-            graph.add_alias(existing, candidate.name, actor_id)
         else:
+            candidate.matched_id = None
             knowledge_id = str(uuid4())
             graph.save_knowledge(
                 knowledge_id,
@@ -112,6 +129,8 @@ def approve(
                     aliases=payload.get("aliases", "")[:500],
                     scope=(document.scope or "Java")[:100],
                     topic=payload.get("topic", "")[:100],
+                    section_path=payload.get("sectionPath", "")[:1000],
+                    topic_order=payload.get("topicOrder", 10000),
                     summary=payload.get("summary") or candidate.name,
                     content="",
                     applicability="",
@@ -124,9 +143,18 @@ def approve(
         candidate.created_knowledge_id = knowledge_id
         if knowledge_id not in document.knowledge_ids:
             document.knowledge_ids = [*document.knowledge_ids, knowledge_id]
+        if publish and learning_schema and (
+            not candidate.matched_id
+            or graph.get("Knowledge", knowledge_id).get("status") == "PUBLISHED"
+        ):
+            enqueue_missing_learning(db, document, knowledge_id, learning_schema)
     else:
-        start = payload.get("fromId") or _endpoint_id(graph, payload.get("from", ""))
-        end = payload.get("toId") or _endpoint_id(graph, payload.get("to", ""))
+        start = payload.get("fromId") or _endpoint_id(
+            db, graph, document, payload.get("from", "")
+        )
+        end = payload.get("toId") or _endpoint_id(
+            db, graph, document, payload.get("to", "")
+        )
         missing = [
             name
             for name, resolved in (
@@ -164,6 +192,111 @@ def approve(
     candidate.reviewed_at = utcnow()
     document.updated_at = utcnow()
     return candidate.created_knowledge_id
+
+
+def auto_approve_pending(
+    db,
+    graph: GraphRepository,
+    document: Document,
+    *,
+    actor_id: str,
+    learning_schema: str | None = None,
+) -> tuple[int, int]:
+    """Publish every valid model candidate for a document without a review step.
+
+    Concepts are processed before relations so relation endpoints can resolve to
+    nodes created moments earlier. Duplicate edges reuse the existing graph edge.
+    Invalid candidates are closed with an explicit reason rather than left in a
+    review queue that the product no longer uses.
+    """
+    document_id = document.id
+    candidate_ids = db.scalars(
+        select(KnowledgeCandidate.id)
+        .where(
+            KnowledgeCandidate.document_id == document_id,
+            KnowledgeCandidate.status == "PENDING",
+        )
+        .order_by(
+            KnowledgeCandidate.kind,
+            KnowledgeCandidate.importance.desc(),
+            KnowledgeCandidate.created_at,
+            KnowledgeCandidate.id,
+        )
+    ).all()
+    approved, skipped = 0, 0
+
+    for candidate_id in candidate_ids:
+        candidate = db.scalar(
+            select(KnowledgeCandidate)
+            .where(KnowledgeCandidate.id == candidate_id)
+            .with_for_update()
+        )
+        if candidate is None or candidate.status != "PENDING":
+            continue
+        document = db.get(Document, document_id)
+        if document is None:
+            raise AppError(404, "NOT_FOUND", "文档不存在")
+
+        try:
+            approve(
+                db,
+                graph,
+                document,
+                candidate,
+                publish=True,
+                actor_id=actor_id,
+                learning_schema=learning_schema,
+            )
+            db.commit()
+            approved += 1
+        except AppError as error:
+            db.rollback()
+            candidate = db.scalar(
+                select(KnowledgeCandidate)
+                .where(KnowledgeCandidate.id == candidate_id)
+                .with_for_update()
+            )
+            document = db.get(Document, document_id)
+            if document is None:
+                raise AppError(404, "NOT_FOUND", "文档不存在")
+            if candidate is None or candidate.status != "PENDING":
+                continue
+
+            if error.code == "DUPLICATE_RELATION" and candidate.kind == "RELATION":
+                ensure_document_source(graph, document, actor_id)
+                payload = candidate.payload or {}
+                start = payload.get("fromId") or _endpoint_id(
+                    db, graph, document, payload.get("from", "")
+                )
+                end = payload.get("toId") or _endpoint_id(
+                    db, graph, document, payload.get("to", "")
+                )
+                existing_id = graph.find_relation_id(
+                    start, end, str(payload.get("type", ""))
+                )
+                if existing_id:
+                    candidate.created_knowledge_id = existing_id
+                    candidate.status = "APPROVED"
+                    candidate.reason = "相同关系已存在，已自动复用现有关系"
+                    if existing_id not in document.relation_ids:
+                        document.relation_ids = [*document.relation_ids, existing_id]
+                    approved += 1
+                else:
+                    candidate.status = "REJECTED"
+                    candidate.reason = "重复关系已存在，未重复创建"
+                    skipped += 1
+            else:
+                candidate.status = "REJECTED"
+                candidate.reason = f"自动入库校验未通过：{error.message}"[:500]
+                skipped += 1
+            candidate.reviewed_at = utcnow()
+            document.updated_at = utcnow()
+            db.commit()
+
+    if approved or skipped:
+        audit(db, actor_id, "candidate.auto_ingest", document_id)
+        db.commit()
+    return approved, skipped
 
 
 def reject(db, candidate: KnowledgeCandidate, *, reason: str) -> None:

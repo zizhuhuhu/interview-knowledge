@@ -1,0 +1,215 @@
+{
+  "policyVersion": "mysql.curriculum.v3.comparison-1",
+  "technologyVersion": "mysql8.4",
+  "comparisonPairs": [
+    {
+      "concepts": [
+        {"semanticKey": "mysql:pessimistic_lock", "name": "悲观锁"},
+        {"semanticKey": "mysql:optimistic_lock", "name": "乐观锁"}
+      ],
+      "axes": ["事务读写流程", "加锁读与条件更新", "等待与重试", "适用负载"]
+    }
+  ],
+  "concepts": [
+    {
+      "semanticKey": "mysql:mysql",
+      "name": "MySQL",
+      "peers": [
+        {
+          "semanticKey": "redis:redis",
+          "name": "Redis",
+          "priority": "CORE",
+          "reasonCodes": [
+            "DATABASE_MODEL_CONTRAST"
+          ],
+          "axes": [
+            "关系模型与数据模型",
+            "数据主要存放位置",
+            "事务与查询能力",
+            "适用业务场景"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:innodb",
+      "name": "InnoDB",
+      "peers": [
+        {
+          "semanticKey": "mysql:myisam",
+          "name": "MyISAM",
+          "priority": "CORE",
+          "reasonCodes": [
+            "STORAGE_ENGINE_CONTRAST"
+          ],
+          "axes": [
+            "事务支持",
+            "锁粒度",
+            "崩溃恢复",
+            "外键与适用场景"
+          ]
+        },
+        {
+          "semanticKey": "mysql:memory",
+          "name": "MEMORY",
+          "priority": "CORE",
+          "reasonCodes": [
+            "STORAGE_ENGINE_CONTRAST"
+          ],
+          "axes": [
+            "数据存放与重启后的持久性",
+            "事务支持与锁粒度",
+            "索引类型与查询方式",
+            "适用场景与容量限制"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:redo_log",
+      "name": "redo log",
+      "referenceUrls": [
+        "https://dev.mysql.com/doc/refman/8.4/en/innodb-redo-log.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "mysql:binlog",
+          "name": "binlog",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_PROBLEM_CATEGORY",
+            "SOURCE_COMPARISON_SECTION"
+          ],
+          "axes": [
+            "记录层次",
+            "作用与使用场景",
+            "写入与刷盘时机",
+            "两阶段提交中的角色"
+          ]
+        },
+        {
+          "semanticKey": "mysql:undo-log",
+          "name": "undo log",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "PREREQUISITE_PAIR"
+          ],
+          "axes": [
+            "用途",
+            "与 MVCC 的关系"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:binlog",
+      "name": "binlog",
+      "referenceUrls": [
+        "https://dev.mysql.com/doc/refman/8.4/en/binary-log.html"
+      ],
+      "peers": [
+        {
+          "semanticKey": "mysql:redo_log",
+          "name": "redo log",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SAME_PROBLEM_CATEGORY"
+          ],
+          "axes": [
+            "负责的层次",
+            "崩溃恢复与复制",
+            "格式与内容"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:slow-sql",
+      "name": "慢 SQL",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:index",
+      "name": "索引",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:row_lock",
+      "name": "行锁",
+      "peers": [
+        {
+          "semanticKey": "mysql:table-lock",
+          "name": "表锁",
+          "priority": "CORE",
+          "reasonCodes": [
+            "LOCK_GRANULARITY"
+          ],
+          "axes": [
+            "锁定范围",
+            "并发度",
+            "加锁开销",
+            "适用场景"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:transaction",
+      "name": "事务",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:mvcc",
+      "name": "MVCC",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:replication",
+      "name": "主从复制",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:alter_table",
+      "name": "ALTER TABLE",
+      "peers": []
+    },
+    {
+      "semanticKey": "mysql:window_function",
+      "name": "窗口函数",
+      "peers": [
+        {
+          "semanticKey": "mysql:group_by",
+          "name": "GROUP BY",
+          "priority": "CORE",
+          "reasonCodes": [
+            "SQL_QUERY_PATTERN"
+          ],
+          "axes": [
+            "是否折叠明细行",
+            "分组聚合与行级排名",
+            "典型题型"
+          ]
+        }
+      ]
+    },
+    {
+      "semanticKey": "mysql:b_plus_tree",
+      "name": "B+树",
+      "peers": [
+        {
+          "semanticKey": "ds:skip_list",
+          "name": "跳表",
+          "priority": "SUPPLEMENTARY",
+          "reasonCodes": [
+            "CROSS_CATEGORY"
+          ],
+          "axes": [
+            "范围查询效率",
+            "实现复杂度",
+            "写入成本"
+          ]
+        }
+      ]
+    }
+  ]
+}
