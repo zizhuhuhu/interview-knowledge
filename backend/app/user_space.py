@@ -84,6 +84,46 @@ class MemberGraph(Schema):
     document: GraphDocument | None = None
     knowledge: list[KnowledgeView]
     relations: list[RelationView]
+    # Resume graphs only: nodes the resume directly hit vs. 1-hop public context nodes.
+    matched_ids: list[str] = []
+    context_ids: list[str] = []
+
+
+# Each resume-matched node brings at most this many 1-hop public neighbours as
+# context, so isolated hits (e.g. a single "Java" node) still sit inside a
+# readable local knowledge graph without flooding the canvas.
+RESUME_CONTEXT_PER_NODE = 3
+RESUME_CONTEXT_LIMIT = 60
+
+
+def resume_context_ids(
+    matched: set[str], relations: list[dict]
+) -> list[str]:
+    """Pick 1-hop neighbours of matched nodes, preferring bridges between hits."""
+    anchors: dict[str, set[str]] = {}
+    for row in relations:
+        a, b = row.get("from"), row.get("to")
+        if not a or not b or a == b:
+            continue
+        if a in matched and b not in matched:
+            anchors.setdefault(b, set()).add(a)
+        elif b in matched and a not in matched:
+            anchors.setdefault(a, set()).add(b)
+    quota: dict[str, int] = {}
+    picked: list[str] = []
+    for candidate, linked in sorted(
+        anchors.items(), key=lambda item: (-len(item[1]), item[0])
+    ):
+        if len(picked) >= RESUME_CONTEXT_LIMIT:
+            break
+        if len(linked) < 2 and all(
+            quota.get(anchor, 0) >= RESUME_CONTEXT_PER_NODE for anchor in linked
+        ):
+            continue
+        picked.append(candidate)
+        for anchor in linked:
+            quota[anchor] = quota.get(anchor, 0) + 1
+    return picked
 
 
 def public_document(db, identifier: str) -> Document:
@@ -276,19 +316,29 @@ def resume_graph(
         rows, _ = repo.list_nodes(
             "Knowledge", 1, max(1, len(matched_ids)), status="PUBLISHED", ids=matched_ids
         )
-    node_ids = {row["id"] for row in rows}
-    knowledge = [public_data(row, KnowledgeView) for row in rows]
-
+    matched_set = {row["id"] for row in rows}
     relations: list[RelationView] = []
-    if node_ids:
+    context_rows: list[dict] = []
+    selected: list[dict] = []
+    if matched_set:
         all_relations, _ = repo.list_relations(1, 10000)
+        published = [row for row in all_relations if row.get("status") == "PUBLISHED"]
+        candidate_ids = resume_context_ids(matched_set, published)
+        if candidate_ids:
+            context_rows, _ = repo.list_nodes(
+                "Knowledge", 1, len(candidate_ids), status="PUBLISHED", ids=candidate_ids
+            )
+        node_ids = matched_set | {row["id"] for row in context_rows}
         selected = [
             row
-            for row in all_relations
-            if row.get("status") == "PUBLISHED"
-            and row.get("from") in node_ids
+            for row in published
+            if row.get("from") in node_ids
             and row.get("to") in node_ids
+            # Context nodes only appear through their links to resume hits.
+            and (row.get("from") in matched_set or row.get("to") in matched_set)
         ]
+    knowledge = [public_data(row, KnowledgeView) for row in rows + context_rows]
+    if selected:
         origins = relation_origins(db, selected)
         relations = [
             public_data({**row, "sourceOrigins": origins.get(row["id"], [])}, RelationView)
@@ -308,10 +358,13 @@ def resume_graph(
             "extractionMode": analysis.extraction_mode,
             "modelName": analysis.model_name,
             "totalSkills": len(analysis.extracted_skills or []),
-            "matchedCount": len(knowledge),
+            "matchedCount": len(rows),
+            "contextCount": len(context_rows),
             "unmatchedCount": len(analysis.unmatched_skills or []),
             "redactedCount": int(redaction.get("total", 0)),
         },
         knowledge=knowledge,
         relations=relations,
+        matched_ids=[row["id"] for row in rows],
+        context_ids=[row["id"] for row in context_rows],
     )

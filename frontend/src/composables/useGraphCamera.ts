@@ -7,6 +7,7 @@ export interface CameraBounds {
   maxX:number
   maxY:number
   padding?:number
+  maxScale?:number
 }
 
 /** Owns viewport measurement and pan/zoom; graph topology never depends on DOM size. */
@@ -24,7 +25,7 @@ export function useGraphCamera(svg: Ref<SVGSVGElement | null>) {
     const minX=fittedBounds.minX-padding,minY=fittedBounds.minY-padding
     const maxX=fittedBounds.maxX+padding,maxY=fittedBounds.maxY+padding
     const width=Math.max(1,maxX-minX),height=Math.max(1,maxY-minY)
-    const scale = Math.min((size.value.width - 48) / width, (size.value.height - 56) / height, 1.35)
+    const scale = Math.min((size.value.width - 48) / width, (size.value.height - 56) / height, fittedBounds.maxScale ?? 1.35)
     const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2
     camera.value = { scale, x: size.value.width / 2 - centerX * scale, y: size.value.height / 2 - centerY * scale }
   }

@@ -20,6 +20,7 @@ type GraphData = {
   document?: { id: string; name: string; scope: string; status: string; knowledgeCount: number } | null
   knowledge: Knowledge[]
   relations: Relation[]
+  matchedIds?: string[]
 }
 
 type ResumeInfo = {
@@ -175,6 +176,7 @@ onBeforeUnmount(() => {
       :title="data.title"
       :knowledge="data.knowledge"
       :relations="data.relations"
+      :matched-ids="data.matchedIds"
       :analysis="analysis"
       :reparse-busy="triggering"
       :request="props.request"

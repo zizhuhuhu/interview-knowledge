@@ -336,8 +336,17 @@ def test_resume_parse_pipeline_isolation_and_graph(api, monkeypatch):
     assert graph_data["status"] == "PARSED"
     node_ids = {n["id"] for n in graph_data["knowledge"]}
     assert {known_ids["Redis"], known_ids["分布式锁"]} <= node_ids
-    assert len(graph_data["relations"]) == 1
-    assert graph_data["analysisSummary"]["matchedCount"] == len(node_ids)
+    matched_graph_ids = set(graph_data["matchedIds"])
+    context_graph_ids = set(graph_data["contextIds"])
+    assert matched_graph_ids | context_graph_ids == node_ids
+    assert not matched_graph_ids & context_graph_ids
+    assert graph_data["analysisSummary"]["matchedCount"] == len(matched_graph_ids)
+    # Every relation touches at least one resume hit; context nodes never float alone.
+    assert graph_data["relations"]
+    for rel in graph_data["relations"]:
+        assert rel["from"] in matched_graph_ids or rel["to"] in matched_graph_ids
+    for ctx in context_graph_ids:
+        assert any(ctx in (rel["from"], rel["to"]) for rel in graph_data["relations"])
 
     # Space listing reflects parsed status and matched count.
     space = client.get("/api/v1/user/space", headers=user_a).json()

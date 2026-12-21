@@ -11,6 +11,7 @@ const props = defineProps<{
   title: string
   knowledge: Knowledge[]
   relations: Relation[]
+  matchedIds?: string[]
   analysis: ResumeAnalysis | null
   reparseBusy: boolean
   request: LearningRequest
@@ -217,6 +218,7 @@ function openNodeDrawer(node: Knowledge) {
         :title="title"
         :knowledge="knowledge"
         :relations="relations"
+        :matched-ids="matchedIds"
         :highlighted-ids="highlightedNodeIds"
         :active-skill-label="activeSkillLabel"
         @open-node="openNodeDrawer"

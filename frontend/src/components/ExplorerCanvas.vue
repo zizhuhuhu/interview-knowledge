@@ -10,8 +10,16 @@ const props=withDefaults(defineProps<{
   centerId:string
   readableIds?:string[]
   appearance?:'cards'|'graph'
-}>(),{appearance:'cards'})
-const emit=defineEmits<{ focus:[id:string]; read:[id:string]; connections:[id:string]; relation:[edge:ExplorerRelation]; details:[] }>()
+  /** Nodes to locate: they and their 1-hop neighbours stay lit, the rest of the graph dims. */
+  focusIds?:string[]
+  /** Hovering a node temporarily lights its neighbourhood (only when nothing is focused). */
+  hoverHighlight?:boolean
+  /** Emit node clicks immediately instead of waiting for the ripple animation. */
+  instantActivate?:boolean
+  /** Hide relation labels and muted node labels below this zoom (unless they are lit). */
+  minLabelScale?:number
+}>(),{appearance:'cards',minLabelScale:0})
+const emit=defineEmits<{ focus:[id:string]; read:[id:string]; connections:[id:string]; relation:[edge:ExplorerRelation]; details:[]; blank:[] }>()
 const svg=useTemplateRef<SVGSVGElement>('svg')
 const {camera,size,panning,fit,zoom,pan,clientPoint,worldPoint,startPan,movePan,endPan}=useGraphCamera(svg)
 const markerId='arrow-'+useId().replace(/:/g,'')
@@ -50,6 +58,60 @@ const edges=computed(()=>{
     return [{...edge,...geometry,label:relationMeanings[edge.type]??edge.type}]
   })
 })
+const hoverId=shallowRef('')
+const focusSet=computed(()=>{
+  if(props.focusIds?.length)return new Set(props.focusIds)
+  return props.hoverHighlight&&hoverId.value?new Set([hoverId.value]):new Set<string>()
+})
+const dimming=computed(()=>focusSet.value.size>0)
+const litSet=computed(()=>{
+  const lit=new Set(focusSet.value)
+  if(!lit.size)return lit
+  for(const edge of props.edges){
+    if(focusSet.value.has(edge.from))lit.add(edge.to)
+    if(focusSet.value.has(edge.to))lit.add(edge.from)
+  }
+  return lit
+})
+const edgeLit=(edge:ExplorerRelation)=>focusSet.value.has(edge.from)||focusSet.value.has(edge.to)
+const showEdgeLabel=(edge:ExplorerRelation)=>!edge.presentation&&(dimming.value?edgeLit(edge):camera.value.scale>=props.minLabelScale)
+const showNodeLabel=(node:{id:string;muted?:boolean})=>!node.muted||litSet.value.has(node.id)||camera.value.scale>=props.minLabelScale
+
+let flight=0
+/** Smoothly move the camera so the given nodes fill the viewport. */
+function flyTo(ids:Set<string>){
+  const targets=nodes.value.filter(n=>ids.has(n.id))
+  if(!targets.length)return
+  const xs=targets.map(n=>n.x),ys=targets.map(n=>n.y)
+  const from={...camera.value}
+  fit({minX:Math.min(...xs)-70,minY:Math.min(...ys)-70,maxX:Math.max(...xs)+70,maxY:Math.max(...ys)+70,padding:36,maxScale:1.15})
+  const to={...camera.value}
+  camera.value=from
+  const id=++flight,start=performance.now(),duration=520
+  const step=(now:number)=>{
+    if(id!==flight)return
+    const t=Math.min(1,(now-start)/duration),e=1-Math.pow(1-t,3)
+    camera.value={x:from.x+(to.x-from.x)*e,y:from.y+(to.y-from.y)*e,scale:from.scale+(to.scale-from.scale)*e}
+    if(t<1)requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+watch(()=>(props.focusIds??[]).join(','),value=>{if(value)flyTo(litSet.value)})
+
+let blankDown:Point|null=null
+function svgPointerDown(event:PointerEvent){
+  blankDown=clientPoint(event)
+  flight++
+  startPan(event)
+}
+function svgClick(event:MouseEvent){
+  const down=blankDown
+  blankDown=null
+  if(!down)return
+  const point=clientPoint(event)
+  if(Math.hypot(point.x-down.x,point.y-down.y)<5)emit('blank')
+}
+
 function fitCurrent(){
   if(!nodes.value.length){fit();return}
   const radius=props.appearance==='graph'?70:96
@@ -96,6 +158,13 @@ function activateEdge(edge:ExplorerRelation){
 }
 function activate(id:string){
   if(suppressClick){suppressClick=false;return}
+  if(props.appearance==='graph'&&props.instantActivate){
+    if(activationTimer)clearTimeout(activationTimer)
+    rippleId.value=id
+    activationTimer=setTimeout(()=>{rippleId.value='';activationTimer=undefined},620)
+    emit('focus',id)
+    return
+  }
   if(props.appearance==='graph'){
     if(activationTimer)clearTimeout(activationTimer)
     rippleId.value=id
@@ -122,31 +191,31 @@ function keyboard(event:KeyboardEvent){
 </script>
 
 <template>
-  <div class="explorer-canvas-wrap" :class="{panning,'moving-node':!!draggingId,'graph-appearance':appearance==='graph'}">
+  <div class="explorer-canvas-wrap" :class="{panning,'moving-node':!!draggingId,'graph-appearance':appearance==='graph',dimming}">
     <svg ref="svg" class="explorer-svg" :viewBox="'0 0 '+size.width+' '+size.height" tabindex="0" role="group" aria-label="知识关联画布；拖动知识节点调整位置；滚轮缩放，拖动画布平移，按 0 适应画布"
-      @pointerdown="startPan" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="pointerUp" @keydown="keyboard" @wheel.prevent="zoom(Math.exp(-$event.deltaY*.0012),clientPoint($event))">
+      @pointerdown="svgPointerDown" @click="svgClick" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="pointerUp" @keydown="keyboard" @wheel.prevent="zoom(Math.exp(-$event.deltaY*.0012),clientPoint($event))">
       <defs><marker :id="markerId" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 1 1 L 8 5 L 1 9" fill="none" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>
       <g :transform="'translate('+camera.x+' '+camera.y+') scale('+camera.scale+')'">
-        <g v-for="edge in edges" :key="edge.id" class="explorer-edge" :class="{active:hoveredEdge===edge.id,selected:selectedEdge===edge.id,'dimension-branch':edge.presentation}" role="button" tabindex="0"
+        <g v-for="edge in edges" :key="edge.id" class="explorer-edge" :class="{active:hoveredEdge===edge.id,selected:selectedEdge===edge.id,'dimension-branch':edge.presentation,lit:dimming&&edgeLit(edge),dimmed:dimming&&!edgeLit(edge)}" role="button" tabindex="0"
           :aria-label="edge.presentation?edge.explanation:(byId.get(edge.from)?.name??'')+' '+edge.label+' '+(byId.get(edge.to)?.name??'')+'，查看关系'"
-          @pointerdown.stop @mouseenter="hoveredEdge=edge.id" @mouseleave="hoveredEdge=''" @focus="selectedEdge=edge.id" @click="activateEdge(edge)" @keydown.enter.prevent="activateEdge(edge)" @keydown.space.prevent="activateEdge(edge)">
+          @pointerdown.stop @mouseenter="hoveredEdge=edge.id" @mouseleave="hoveredEdge=''" @focus="selectedEdge=edge.id" @click.stop="activateEdge(edge)" @keydown.enter.prevent="activateEdge(edge)" @keydown.space.prevent="activateEdge(edge)">
           <title>{{ edge.explanation }}</title>
           <path class="edge-hit" :d="edge.path"/>
           <path class="edge-stroke" :d="edge.path" :marker-start="edge.type==='CONTRASTS_WITH'?'url(#'+markerId+')':undefined" :marker-end="edge.presentation?undefined:'url(#'+markerId+')'"/>
-          <text v-if="!edge.presentation" :x="edge.x" :y="edge.y" text-anchor="middle">{{ edge.label }}</text>
+          <text v-if="showEdgeLabel(edge)" :x="edge.x" :y="edge.y" text-anchor="middle">{{ edge.label }}</text>
         </g>
         <circle v-if="rippleNode" class="node-ripple" :cx="rippleNode.x" :cy="rippleNode.y" :r="rippleNode.radius+7" aria-hidden="true"/>
-        <g v-for="node in nodes" :key="node.id" class="explorer-node" :class="{'graph-node':appearance==='graph','topic-node':node.kind==='topic','ripple-source':rippleId===node.id,center:node.center,highlighted:node.sourceHighlighted,dimension:node.kind==='dimension','dimension-active':node.active,dragging:draggingId===node.id}"
+        <g v-for="node in nodes" :key="node.id" class="explorer-node" :class="{'graph-node':appearance==='graph','topic-node':node.kind==='topic','ripple-source':rippleId===node.id,center:node.center,highlighted:node.sourceHighlighted,dimension:node.kind==='dimension','dimension-active':node.active,dragging:draggingId===node.id,'context-node':node.muted,focused:focusSet.has(node.id),lit:dimming&&litSet.has(node.id)&&!focusSet.has(node.id),dimmed:dimming&&!litSet.has(node.id)}"
           :style="{transform:'translate('+node.x+'px,'+node.y+'px)'}" role="button" tabindex="0"
           :aria-expanded="node.kind==='dimension'?!!node.active:undefined"
           :aria-label="node.kind==='topic'?node.name+'，'+(node.count??0)+' 个知识点，展开主题':node.kind==='dimension'?node.name+'，'+node.topic+'，'+(node.active?'收起':'展开'):(node.sourceHighlighted?'原文重点，':'')+(node.kind==='content'?node.name+'，阅读完整内容':node.center?node.name+'，当前选中':node.name+'，点击查看六维学习内容')"
-          @pointerdown.stop="startNode($event,node.id)" @click.stop="activate(node.id)" @keydown.enter.prevent="suppressClick=false;activate(node.id)" @keydown.space.prevent="suppressClick=false;activate(node.id)">
+          @pointerdown.stop="startNode($event,node.id)" @click.stop="activate(node.id)" @mouseenter="hoverId=node.id" @mouseleave="hoverId===node.id&&(hoverId='')" @keydown.enter.prevent="suppressClick=false;activate(node.id)" @keydown.space.prevent="suppressClick=false;activate(node.id)">
           <title>{{ node.sourceHighlighted?'★ 原文重点 · ':'' }}{{ node.name }} · {{ node.topic||'未分类' }}&#10;{{ node.summary }}</title>
           <circle v-if="appearance==='graph'" :r="node.radius"/>
           <rect v-else x="-88" :y="node.kind==='dimension'?-30:-38" width="176" :height="node.kind==='dimension'?60:76" rx="6"/>
           <AppIcon v-if="node.sourceHighlighted&&node.kind!=='dimension'" name="star" :size="15" :x="appearance==='graph'?node.radius*.48:-78" :y="appearance==='graph'?-node.radius*.72:-32" class="node-highlight"/>
           <text v-if="appearance!=='graph'&&(node.kind!=='dimension'||node.topic)" class="explorer-node-topic" :y="node.kind==='dimension'?18:-20" text-anchor="middle">{{ node.center?'当前中心':node.topic||'未分类' }}</text>
-          <text class="explorer-node-name" :y="appearance==='graph'?(node.kind==='topic'?-9:node.lines.length>1?-5:5):node.kind==='dimension'?(node.topic?-4:6):node.lines.length>1?1:10" text-anchor="middle">
+          <text v-if="showNodeLabel(node)" class="explorer-node-name" :y="appearance==='graph'?(node.kind==='topic'?-9:node.lines.length>1?-5:5):node.kind==='dimension'?(node.topic?-4:6):node.lines.length>1?1:10" text-anchor="middle">
             <tspan v-for="(line,index) in node.lines" :key="index" x="0" :dy="index?(appearance==='graph'?16:20):0">{{ line }}</tspan>
           </text>
           <text v-if="appearance==='graph'&&node.kind==='topic'" class="explorer-node-count" y="25" text-anchor="middle">{{ node.count }} 个知识点</text>
@@ -203,6 +272,18 @@ function keyboard(event:KeyboardEvent){
 .graph-node .explorer-node-count { font:11px var(--font-body); fill:var(--muted); pointer-events:none; }
 .graph-appearance .dimension-branch .edge-stroke { stroke:var(--graph-line); stroke-width:1.3; stroke-dasharray:5 6; opacity:.62; }
 .explorer-node.center .explorer-node-topic { fill:var(--accent); }
+/* Locate mode: lit neighbourhood stays crisp, everything else steps back. */
+.explorer-node,.explorer-edge { transition:opacity 220ms var(--ease-out); }
+.explorer-node.dimmed { opacity:.14; }
+.explorer-edge.dimmed { opacity:.07; }
+.graph-node.context-node circle { stroke:var(--border); stroke-dasharray:3 3; }
+.graph-node.context-node .explorer-node-name { fill:var(--muted); font-weight:500; }
+.explorer-node.lit circle { stroke:var(--accent); stroke-width:2; stroke-dasharray:none; }
+.explorer-node.lit .explorer-node-name { fill:var(--text); font-weight:600; }
+.explorer-node.focused circle { fill:var(--accent); stroke:var(--accent); stroke-width:2; stroke-dasharray:none; filter:drop-shadow(0 0 10px rgba(8,126,139,.45)); }
+.explorer-node.focused .explorer-node-name { fill:#fff; font-weight:700; }
+.explorer-edge.lit .edge-stroke { stroke:var(--accent); stroke-width:2.2; }
+.explorer-edge.lit text { font-weight:600; }
 .node-read { cursor:pointer; }
 .node-read rect { fill:var(--surface); stroke:none; }
 .node-read path { fill:none; stroke:var(--accent); stroke-width:1.4; }
