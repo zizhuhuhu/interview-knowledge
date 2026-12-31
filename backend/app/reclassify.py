@@ -36,7 +36,10 @@ def reclassify(document_id: str, apply: bool = False):
                 )
             ):
                 raise ValueError("Wait for document tasks to finish")
-            chapters, _ = chapter_contexts(document.segments)
+            doc_name = getattr(document, "original_name", "") or getattr(
+                document, "name", ""
+            )
+            chapters, _ = chapter_contexts(document.segments, doc_name)
             if not chapters:
                 raise ValueError("No reliable source chapter outline; no changes made")
             candidates = db.scalars(
@@ -54,7 +57,7 @@ def reclassify(document_id: str, apply: bool = False):
                 }
                 for c in candidates
             ]
-            classify_concepts(rows, document.segments)
+            classify_concepts(rows, document.segments, doc_name)
             nodes, _ = graph.list_nodes(
                 "Knowledge", 1, 10000, ids=document.knowledge_ids
             )
@@ -79,7 +82,7 @@ def reclassify(document_id: str, apply: bool = False):
                 grouped.append(
                     {**node, "evidence": [e for c in matches for e in c.evidence]}
                 )
-            classify_concepts(grouped, document.segments)
+            classify_concepts(grouped, document.segments, doc_name)
             if any(item["topic"] == "待归类" for item in grouped):
                 raise ValueError(
                     "Some knowledge has no chapter evidence; review preview first"

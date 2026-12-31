@@ -159,7 +159,7 @@ def redis_path(name: str, source_section: str, source_topic: str) -> list[str]:
 
 def structure_path(node, document, concept):
     source_section = concept.get("sectionPath", "")
-    topic = concept.get("topic") or "待归类"
+    topic = concept.get("topic") or node.get("topic") or "待归类"
     is_redis = "redis" in compact(document.scope) or bool(
         re.search(r"(^|[\W_])redis([\W_]|$)", document.original_name.casefold())
     )
@@ -288,7 +288,11 @@ def knowledge_paths(db, nodes: list[dict], document_id=""):
             for n in nodes
             if (doc_id, n["id"]) in grouped
         ]
-        classify_concepts(concepts, document.segments or [])
+        classify_concepts(
+            concepts,
+            document.segments or [],
+            getattr(document, "original_name", "") or getattr(document, "name", ""),
+        )
         by_id = {n["id"]: n for n in nodes}
         for concept in concepts:
             result.setdefault(concept["id"], []).append(

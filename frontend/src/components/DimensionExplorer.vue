@@ -7,6 +7,7 @@ import { learningGroups, learningProjection, parseLearningItemNodeId } from '../
 import { documentGraphProjection, normalizeTopic, relationMeanings, topicOverviewProjection, type ExplorerNode, type ExplorerRelation } from '../utils/graphExplorer'
 import { isInferredRelation, type DimensionRelation } from '../utils/knowledgeDimensions'
 import ExplorerCanvas from './ExplorerCanvas.vue'
+import KnowledgeProse from './KnowledgeProse.vue'
 import AppIcon from './AppIcon.vue'
 import { hasKnowledgeSource } from '../api/knowledgeSource'
 
@@ -224,8 +225,8 @@ watch(active,()=>{page.value=1})
           <span>{{ relationMeanings[selectedRelation.type]??selectedRelation.type }}</span>
           <strong>{{ props.knowledge.find(node=>node.id===selectedRelation?.to)?.name??'未知节点' }}</strong>
         </div>
-        <p>{{ selectedRelation.explanation||'暂无关系说明' }}</p>
-        <p v-if="selectedRelation.applicability">{{ selectedRelation.applicability }}</p>
+        <p><KnowledgeProse :content="selectedRelation.explanation||'暂无关系说明'" inline/></p>
+        <p v-if="selectedRelation.applicability"><KnowledgeProse :content="selectedRelation.applicability" inline/></p>
         <button class="button secondary" @click="emit('focus',selectedRelation.from);closeRelation()">以起点知识为中心<AppIcon name="arrow" :size="15"/></button>
       </div>
     </el-drawer>

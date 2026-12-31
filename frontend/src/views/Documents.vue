@@ -144,8 +144,8 @@ watch(() => route.query.upload, value => { if (value === '1') void router.replac
 let timer: ReturnType<typeof setInterval> | undefined
 let polling = false
 onMounted(() => { timer = setInterval(async () => {
-  if (polling || !admin.data.documents.some(d => ['QUEUED', 'RUNNING'].includes(d.status) || ['QUEUED', 'RUNNING'].includes(d.extractionStatus ?? ''))) return
-  const previous = new Map(admin.data.documents.map(d => [d.id, { status: d.status, extractionStatus: d.extractionStatus }]))
+  if (polling || !admin.data.documents.some(d => ['QUEUED', 'RUNNING'].includes(d.status) || ['QUEUED', 'RUNNING'].includes(d.extractionStatus ?? '') || d.learningBusy)) return
+  const previous = new Map(admin.data.documents.map(d => [d.id, { status: d.status, extractionStatus: d.extractionStatus, learningBusy: !!d.learningBusy }]))
   polling = true
   try {
     await admin.refreshDocuments()
@@ -154,7 +154,8 @@ onMounted(() => { timer = setInterval(async () => {
       if (!before) return false
       const documentFinished = ['QUEUED', 'RUNNING'].includes(before.status) && !['QUEUED', 'RUNNING'].includes(d.status)
       const extractionFinished = ['QUEUED', 'RUNNING'].includes(before.extractionStatus ?? '') && !['QUEUED', 'RUNNING'].includes(d.extractionStatus ?? '')
-      return documentFinished || extractionFinished
+      const learningFinished = before.learningBusy && !d.learningBusy
+      return documentFinished || extractionFinished || learningFinished
     })
     if (completed) await admin.refresh()
   } catch { /* Store exposes the connection error. */ } finally { polling = false }

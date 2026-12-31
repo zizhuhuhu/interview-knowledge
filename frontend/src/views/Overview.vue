@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminStore } from '../stores/admin'
 import { projectDocumentKnowledge } from '../utils/knowledgeStructure'
@@ -7,6 +7,18 @@ import AppIcon from '../components/AppIcon.vue'
 import GraphWorkspace from '../components/GraphWorkspace.vue'
 
 const admin = useAdminStore(), route = useRoute(), router = useRouter()
+onMounted(async () => {
+  try {
+    await admin.refreshDocuments()
+    const knownNodes = new Set(admin.data.knowledge.map(n => n.id))
+    const knownRelations = new Set(admin.data.relations.map(r => r.id))
+    const missingGraphData = admin.data.documents.some(d =>
+      (d.knowledgeIds ?? []).some(id => !knownNodes.has(id)) ||
+      (d.relationIds ?? []).some(id => !knownRelations.has(id)),
+    )
+    if (missingGraphData) await admin.refresh()
+  } catch { /* Store exposes any connection error. */ }
+})
 const readyDocuments = computed(() =>
   admin.data.documents.filter(d =>
     !d.learningBusy &&

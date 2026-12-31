@@ -319,7 +319,10 @@ def _plan_domain(
     """Build a domain curriculum from existing concepts and the source's chapter map."""
 
     segments = list(document.segments or [])
-    _chapters, contexts = chapter_contexts(segments)
+    _chapters, contexts = chapter_contexts(
+        segments,
+        getattr(document, "original_name", "") or getattr(document, "name", ""),
+    )
     headings = [
         item
         for item in heading_titles(segments, "", contexts)
@@ -605,7 +608,10 @@ def plan(
         return _plan_domain(document, nodes, candidates, domain_policy)
 
     segments = list(document.segments or [])
-    _chapters, contexts = chapter_contexts(segments)
+    _chapters, contexts = chapter_contexts(
+        segments,
+        getattr(document, "original_name", "") or getattr(document, "name", ""),
+    )
     by_id = {
         node["id"]: {
             "id": node["id"],

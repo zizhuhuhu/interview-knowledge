@@ -29,11 +29,31 @@ class ModelOutputError(RuntimeError):
 
 
 _FENCE = re.compile(r"```(?:json)?", re.IGNORECASE)
+_JSON_ESCAPE_TOKEN = re.compile(r'\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\')
 THINKING = {
     "auto": None,
     "enabled": {"type": "enabled"},
     "disabled": {"type": "disabled"},
 }
+
+
+def _repair_invalid_json_escapes(raw: str) -> str:
+    # Match valid JSON escapes (including \\) atomically so the second
+    # backslash of an already-escaped \\lim is never double-escaped.
+    return _JSON_ESCAPE_TOKEN.sub(
+        lambda match: match.group(0) if match.group(1) is not None else r"\\",
+        raw,
+    )
+
+
+def _loads_relaxed(raw: str):
+    try:
+        return json.loads(raw, strict=False)
+    except json.JSONDecodeError:
+        # LaTeX commands like \lim, \dfrac, \sin, \alpha contain backslashes
+        # that models frequently leave unescaped inside JSON strings.
+        repaired = _repair_invalid_json_escapes(raw)
+        return json.loads(repaired, strict=False)
 
 
 def parse_json_object(content: str) -> dict:
@@ -49,13 +69,13 @@ def parse_json_object(content: str) -> dict:
     if text.startswith("```"):
         text = _FENCE.sub("", text).strip()
     try:
-        value = json.loads(text, strict=False)
+        value = _loads_relaxed(text)
     except json.JSONDecodeError:
         start, end = text.find("{"), text.rfind("}")
         if start < 0 or end <= start:
             raise ModelOutputError("模型没有返回 JSON 对象") from None
         try:
-            value = json.loads(text[start : end + 1], strict=False)
+            value = _loads_relaxed(text[start : end + 1])
         except json.JSONDecodeError as exc:
             raise ModelOutputError("模型返回的 JSON 无法解析") from exc
     if not isinstance(value, dict):

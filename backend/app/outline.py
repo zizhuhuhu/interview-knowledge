@@ -2,16 +2,56 @@
 
 import re
 from collections import Counter
+from pathlib import Path
 
 INTRO = {"前言", "目录", "引言", "序言", "toc", "contents"}
+_MARKDOWN_SUFFIXES = {".md", ".markdown"}
+# Non-Markdown extractors emit page/slide/sheet/paragraph/web locators without
+# Markdown code fences; `# ...` lines in those texts are code comments, not H1s.
+_NON_MARKDOWN_LOCATOR = re.compile(
+    r"^(第\s*\d+\s*页|第\s*\d+\s*页幻灯片|工作表\s+|表格\s*\d+|JSON\s*内容|网页正文|第\s*\d+\s*个段落)"
+)
+_COMMENT_LIKE_HEADING = re.compile(
+    r'["\'`]|--[a-zA-Z]|:\d{2,5}\b|\.(?:ya?ml|json|conf|sh|py|java|xml|ini)\b|[/\\](?:etc|usr|var|sys|bin|app)\b|^\s*(?:第一|第二|第三|第四)阶段[:：]'
+)
 
 
-def chapter_contexts(segments: list[dict]) -> tuple[list[str], dict[int, list[dict]]]:
+def _is_markdown_source(segments: list[dict], document_name: str = "") -> bool:
+    suffix = Path(document_name).suffix.lower() if document_name else ""
+    if suffix:
+        return suffix in _MARKDOWN_SUFFIXES
+    if not segments:
+        return False
+    locators = [str(s.get("locator") or "").strip() for s in segments if s.get("locator")]
+    if locators and all(_NON_MARKDOWN_LOCATOR.match(loc) for loc in locators):
+        return False
+    return True
+
+
+def _is_valid_chapter_title(title: str) -> bool:
+    if not title or title.lower() in INTRO:
+        return False
+    if re.match(r"^\d+[.、．]|.*[?？]$", title):
+        return False
+    if _COMMENT_LIKE_HEADING.search(title):
+        return False
+    if len(title) > 30 and re.search(r"[，。；,;!！]", title):
+        return False
+    return True
+
+
+def chapter_contexts(
+    segments: list[dict], document_name: str = ""
+) -> tuple[list[str], dict[int, list[dict]]]:
     """Read ATX headings outside fenced code; retain offsets for mixed blocks.
 
     H2 is preferred when a document has an H1 title. One-level documents use
     their own heading level. Question headings never become main chapters.
+    Non-Markdown sources (PDF/DOCX/PPTX/etc.) skip ATX `#` scanning so shell or
+    Dockerfile comments are never mistaken for chapter headings.
     """
+    if not _is_markdown_source(segments, document_name):
+        return [], {}
     events: list[tuple[int, int, int, str]] = []
     fence = ""
     for segment in segments:
@@ -33,11 +73,7 @@ def chapter_contexts(segments: list[dict]) -> tuple[list[str], dict[int, list[di
                     )
                     events.append((segment["index"], offset, len(heading[1]), title))
             offset += len(line)
-    eligible = [
-        e
-        for e in events
-        if e[3].lower() not in INTRO and not re.match(r"^\d+[.、．]|.*[?？]$", e[3])
-    ]
+    eligible = [e for e in events if _is_valid_chapter_title(e[3])]
     counts = Counter(e[2] for e in eligible)
     # A solitary H1 is a title, not a one-topic taxonomy.
     level = (
@@ -70,8 +106,10 @@ def chapter_contexts(segments: list[dict]) -> tuple[list[str], dict[int, list[di
     return chapters, contexts
 
 
-def classify_concepts(concepts: list[dict], segments: list[dict]) -> list[dict]:
-    chapters, contexts = chapter_contexts(segments)
+def classify_concepts(
+    concepts: list[dict], segments: list[dict], document_name: str = ""
+) -> list[dict]:
+    chapters, contexts = chapter_contexts(segments, document_name)
     if not chapters:
         return concepts
     by_index = {s["index"]: s for s in segments}

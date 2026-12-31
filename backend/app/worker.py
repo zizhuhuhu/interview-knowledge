@@ -225,6 +225,8 @@ class TextWorker:
                     on_level=lambda level, total: self._on_expansion_level(
                         task_id, document_id, claimed_attempt, level, total
                     ),
+                    name=name,
+                    scope=scope,
                 )
             except TaskLost:
                 return True

@@ -115,6 +115,19 @@ def test_shared_java_set_is_a_reference_and_is_not_relabelled_as_redis_set():
     assert node["scope"] == "Java 集合"
 
 
+def test_non_markdown_document_falls_back_to_node_topic_instead_of_unclassified():
+    doc = SimpleNamespace(
+        id="docker-pdf",
+        name="docker.pdf",
+        original_name="docker.pdf",
+        scope="docker",
+        source_id="docker-source",
+    )
+    node = {"name": "Docker 容器", "topic": "核心原理与架构", "sourceId": "docker-source"}
+    path = structure_path(node, doc, {"topic": "", "sectionPath": ""})
+    assert path["path"] == ["核心原理与架构"]
+
+
 def test_api_paths_are_document_scoped_read_only_and_preserve_shared_identity(api):
     client, database, _ = api
     row = {

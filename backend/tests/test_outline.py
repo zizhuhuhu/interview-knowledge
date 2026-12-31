@@ -112,3 +112,51 @@ def test_every_chunk_gets_the_same_taxonomy_and_server_corrects_model_topic():
     assert all("索引、事务" in prompt for prompt in model.prompts)
     assert {c["topic"] for c in result.concepts} == {"索引", "事务"}
     assert len(result.concepts) == 2
+
+
+def test_non_markdown_pdf_skips_shell_comments_and_keeps_model_topics():
+    pdf_segments = [
+        {
+            "index": 1,
+            "locator": "第 1 页",
+            "text": "Docker 面试题\nDocker 容器基于 Namespace 和 cgroups 实现隔离。",
+        },
+        {
+            "index": 2,
+            "locator": "第 2 页",
+            "text": "# 第一阶段：构建\nFROM golang:1.21 AS builder\n# 第二阶段：运行\nFROM alpine:3.18",
+        },
+        {
+            "index": 3,
+            "locator": "第 3 页",
+            "text": '# app 容器里可以直接通过 "redis:6379" 访问 redis\n# 如果镜像里没有 bash（比如 alpine 只有 sh）\ndocker exec -it app sh',
+        },
+    ]
+    assert chapter_contexts(pdf_segments, "docker.pdf") == ([], {})
+    # Even without filename, page locators identify non-Markdown sources.
+    assert chapter_contexts(pdf_segments) == ([], {})
+
+    concepts = [
+        {
+            "name": "Docker 容器",
+            "topic": "核心原理",
+            "evidence": [{"segmentIndex": 1, "quote": "Docker 容器基于 Namespace"}],
+        },
+        {
+            "name": "docker exec",
+            "topic": "常用命令",
+            "evidence": [{"segmentIndex": 3, "quote": "docker exec -it app sh"}],
+        },
+    ]
+    classify_concepts(concepts, pdf_segments, "docker.pdf")
+    assert [c["topic"] for c in concepts] == ["核心原理", "常用命令"]
+
+
+def test_comment_like_hash_lines_are_never_treated_as_chapters():
+    data = segments(
+        '# app 容器里可以直接通过 "redis:6379" 访问 redis',
+        "# docker-compose.yml",
+        "# 第二阶段：运行",
+    )
+    assert chapter_contexts(data)[0] == []
+

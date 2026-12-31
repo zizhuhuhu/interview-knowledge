@@ -43,6 +43,7 @@ class LearningContext:
     technology_version: str
     document_id: str | None
     document_name: str
+    document_scope: str = ""
     sections: list[Section] = field(default_factory=list)
     quotes: list[Quote] = field(default_factory=list)
     neighbors: list[dict] = field(default_factory=list)
@@ -263,6 +264,7 @@ def build_context(
         technology_version=technology_version,
         document_id=getattr(document, "id", None),
         document_name=getattr(document, "name", ""),
+        document_scope=getattr(document, "scope", "") or "",
         sections=sections,
         quotes=quotes,
         neighbors=neighbors,

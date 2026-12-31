@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.db.mysql import MySQLDatabase
 from app.db.neo4j import Neo4jDatabase
 from app.documents import router as documents_router
+from app.document_assets import router as document_assets_router
 from app.errors import install_errors
 from app.graph import GraphRepository
 from app.learning_api import router as learning_router
@@ -125,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(user_learning_router)
     app.include_router(catalog_router)
     app.include_router(documents_router)
+    app.include_router(document_assets_router)
     app.include_router(candidates_router)
     app.include_router(learning_router)
     app.include_router(reading_router)

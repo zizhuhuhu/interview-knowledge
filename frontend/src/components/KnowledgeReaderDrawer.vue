@@ -268,7 +268,7 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
      <template v-else-if="dimension.article">
       <section class="learning-block learning-answer">
        <h3>面试回答</h3>
-       <p>{{ dimension.article.interviewAnswer.text }}</p>
+       <KnowledgeProse :content="dimension.article.interviewAnswer.text"/>
       </section>
 
       <section v-for="section in dimension.article.sections" :key="section.id" :id="`learning-section-${section.id}`" class="learning-block">
@@ -285,7 +285,7 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
       <section v-if="dimension.article.followUps.length" class="learning-block">
        <h3>常见追问</h3>
        <details v-for="follow in dimension.article.followUps" :key="follow.question" class="learning-followup">
-        <summary>{{ follow.question }}</summary>
+        <summary><KnowledgeProse :content="follow.question" inline/></summary>
         <KnowledgeProse :content="follow.answer"/>
        </details>
       </section>
@@ -295,15 +295,15 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
       <h3>比较对象</h3>
       <article v-for="entry in dimension.items" :key="entry.id" class="learning-comparison">
        <h4>与 {{ entry.peer.name }} 对比<span class="learning-badge">{{ entry.priority==='CORE'?'核心对比':'补充对比' }}</span></h4>
-       <p v-if="entry.purpose" class="reader-muted">{{ entry.purpose }}</p>
-       <p class="learning-answer-text">{{ entry.interviewAnswer.text }}</p>
+       <p v-if="entry.purpose" class="reader-muted"><KnowledgeProse :content="entry.purpose" inline/></p>
+       <div class="learning-answer-text"><KnowledgeProse :content="entry.interviewAnswer.text"/></div>
        <table v-if="entry.rows.length" class="learning-table">
         <thead><tr><th>比较轴</th><th>{{ knowledge?.name }}</th><th>{{ entry.peer.name }}</th></tr></thead>
         <tbody>
          <tr v-for="row in entry.rows" :key="row.axis">
-          <th scope="row">{{ row.axis }}</th>
-          <td>{{ entry.claims.find(c=>c.id===row.leftClaimId)?.text }}</td>
-          <td>{{ entry.claims.find(c=>c.id===row.rightClaimId)?.text }}</td>
+          <th scope="row"><KnowledgeProse :content="row.axis" inline/></th>
+          <td><KnowledgeProse :content="entry.claims.find(c=>c.id===row.leftClaimId)?.text ?? ''" inline/></td>
+          <td><KnowledgeProse :content="entry.claims.find(c=>c.id===row.rightClaimId)?.text ?? ''" inline/></td>
          </tr>
         </tbody>
        </table>
@@ -315,14 +315,14 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
      <details v-if="dimensionClaims.length&&!isBrief" class="learning-block evidence-details">
       <summary>资料依据（{{ dimensionClaims.length }} 条结论 · {{ dimension.evidence.length }} 条来源）</summary>
       <ul class="learning-claims">
-       <li v-for="claim in dimensionClaims" :key="claim.id"><span class="claim-origin" :class="claim.origin.toLowerCase()">{{ originLabel[claim.origin]??claim.origin }}</span><span>{{ claim.text }}</span><span v-if="claim.supportIds.length" class="claim-support">{{ claim.supportIds.map(evidenceTitle).join('、') }}</span></li>
+       <li v-for="claim in dimensionClaims" :key="claim.id"><span class="claim-origin" :class="claim.origin.toLowerCase()">{{ originLabel[claim.origin]??claim.origin }}</span><KnowledgeProse :content="claim.text" inline/><span v-if="claim.supportIds.length" class="claim-support">{{ claim.supportIds.map(evidenceTitle).join('、') }}</span></li>
       </ul>
      </details>
     </template>
 
     <template v-else>
      <h2>{{ detail?.item.title ?? knowledge?.name }}<span v-if="detail" class="learning-badge">{{ detail.item.priority==='CORE'?'核心':'补充' }}</span></h2>
-     <p v-if="detail" class="reader-definition">{{ detail.item.summary }}</p>
+     <p v-if="detail" class="reader-definition"><KnowledgeProse :content="detail.item.summary" inline/></p>
      <p v-if="loading" class="reader-muted">正在加载学习内容…</p>
      <p v-else-if="error" class="reader-muted">{{ error }}</p>
      <p v-else-if="!detail" class="reader-muted">该知识还没有学习内容。回到知识空间，在图谱工具条点击「生成学习内容」。</p>
@@ -340,32 +340,32 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
 
       <section v-if="detail.item.comparison" class="learning-block">
        <h3>对比 · {{ detail.item.comparison.peer.name }}</h3>
-       <p v-if="detail.item.comparison.purpose" class="reader-muted">{{ detail.item.comparison.purpose }}</p>
+       <p v-if="detail.item.comparison.purpose" class="reader-muted"><KnowledgeProse :content="detail.item.comparison.purpose" inline/></p>
        <table class="learning-table">
         <thead><tr><th>比较轴</th><th>{{ knowledge?.name }}</th><th>{{ detail.item.comparison.peer.name }}</th></tr></thead>
         <tbody>
          <tr v-for="row in detail.item.comparison.rows" :key="row.axis">
-          <th scope="row">{{ row.axis }}</th>
-          <td>{{ claimsById.get(row.leftClaimId)?.text }}</td>
-          <td>{{ claimsById.get(row.rightClaimId)?.text }}</td>
+          <th scope="row"><KnowledgeProse :content="row.axis" inline/></th>
+          <td><KnowledgeProse :content="claimsById.get(row.leftClaimId)?.text ?? ''" inline/></td>
+          <td><KnowledgeProse :content="claimsById.get(row.rightClaimId)?.text ?? ''" inline/></td>
          </tr>
         </tbody>
        </table>
        <ul v-if="detail.item.comparison.rows.some(r=>r.decisionClaimIds.length)" class="learning-decisions">
-        <li v-for="claim in detail.item.claims.filter(c=>detail!.item.comparison!.rows.some(r=>r.decisionClaimIds.includes(c.id))&&!detail!.item.comparison!.rows.some(r=>r.leftClaimId===c.id||r.rightClaimId===c.id))" :key="claim.id">{{ claim.text }}</li>
+        <li v-for="claim in detail.item.claims.filter(c=>detail!.item.comparison!.rows.some(r=>r.decisionClaimIds.includes(c.id))&&!detail!.item.comparison!.rows.some(r=>r.leftClaimId===c.id||r.rightClaimId===c.id))" :key="claim.id"><KnowledgeProse :content="claim.text" inline/></li>
        </ul>
       </section>
 
       <details v-if="detail.item.claims.length" class="learning-block evidence-details">
        <summary>资料依据</summary>
        <ul class="learning-claims">
-        <li v-for="claim in detail.item.claims" :key="claim.id"><span class="claim-origin" :class="claim.origin.toLowerCase()">{{ originLabel[claim.origin]??claim.origin }}</span><span>{{ claim.text }}</span><span v-if="claim.supportIds.length" class="claim-support">{{ claim.supportIds.map(evidenceTitle).join('、') }}</span></li>
+        <li v-for="claim in detail.item.claims" :key="claim.id"><span class="claim-origin" :class="claim.origin.toLowerCase()">{{ originLabel[claim.origin]??claim.origin }}</span><KnowledgeProse :content="claim.text" inline/><span v-if="claim.supportIds.length" class="claim-support">{{ claim.supportIds.map(evidenceTitle).join('、') }}</span></li>
        </ul>
       </details>
 
       <section v-if="detail.item.caveats.length" class="learning-block">
        <h3>注意</h3>
-       <ul class="learning-caveats"><li v-for="caveat in detail.item.caveats" :key="caveat">{{ caveat }}</li></ul>
+       <ul class="learning-caveats"><li v-for="caveat in detail.item.caveats" :key="caveat"><KnowledgeProse :content="caveat" inline/></li></ul>
       </section>
 
       <section v-if="detail.item.relatedConcepts.length" class="learning-block">
@@ -377,7 +377,7 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
    </article>
   </div>
 
-  <div v-else-if="knowledge" ref="scroll" class="reader-scroll"><article class="reader-article"><p class="reader-path">{{ knowledge.sectionPath||knowledge.topic }}</p><h2>{{ knowledge.name }}<SourceHighlightBadge :knowledge="knowledge" :document-id="documentId"/></h2><p class="reader-definition">{{ knowledge.summary }}</p><KnowledgeReading :knowledge="knowledge" :document-id="documentId" :api-base="apiBase" :request-fn="requestFn"/><div v-if="knowledge.applicability" class="reader-applicability"><h3>适用范围</h3><p>{{ knowledge.applicability }}</p></div><RouterLink v-if="apiBase!=='/user'" :to="`/knowledge?edit=${knowledge.id}`" class="text-button reader-edit" @click="opened=false">编辑知识<AppIcon name="arrow" :size="14"/></RouterLink></article></div>
+  <div v-else-if="knowledge" ref="scroll" class="reader-scroll"><article class="reader-article"><p class="reader-path">{{ knowledge.sectionPath||knowledge.topic }}</p><h2>{{ knowledge.name }}<SourceHighlightBadge :knowledge="knowledge" :document-id="documentId"/></h2><p class="reader-definition"><KnowledgeProse :content="knowledge.summary" inline/></p><KnowledgeReading :knowledge="knowledge" :document-id="documentId" :api-base="apiBase" :request-fn="requestFn"/><div v-if="knowledge.applicability" class="reader-applicability"><h3>适用范围</h3><p><KnowledgeProse :content="knowledge.applicability" inline/></p></div><RouterLink v-if="apiBase!=='/user'" :to="`/knowledge?edit=${knowledge.id}`" class="text-button reader-edit" @click="opened=false">编辑知识<AppIcon name="arrow" :size="14"/></RouterLink></article></div>
  </el-drawer>
 </template>
 
@@ -402,7 +402,8 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
 .learning-block h3 { font-size:var(--fs-sm); color:var(--muted); margin-bottom:var(--s3); letter-spacing:.02em; }
 .learning-answer { background:var(--raised); border-radius:var(--radius-md,10px); padding:var(--s5); }
 .learning-answer h3 { margin-bottom:var(--s2); }
-.learning-answer p { font-size:var(--fs-base); line-height:1.95; }
+.learning-answer :deep(.knowledge-prose) { font-size:var(--fs-base); line-height:1.95; }
+.learning-answer :deep(.knowledge-prose > p:last-child) { margin-bottom:0; }
 .learning-code { margin-top:var(--s4); }
 .learning-code-meta { display:flex; gap:var(--s3); font:var(--fs-xs) var(--font-mono); color:var(--muted); margin-bottom:var(--s2); }
 .learning-code-meta span { color:var(--muted); }
@@ -412,6 +413,8 @@ function sectionCode(section:{codeExamples:{language:string;code:string;version:
 .learning-comparison { padding:var(--s4) 0 var(--s5); border-bottom:1px solid var(--rule); }
 .learning-comparison h4 { display:flex; align-items:center; gap:var(--s2); font-size:var(--fs-md); margin-bottom:var(--s2); }
 .learning-answer-text { font-size:var(--fs-sm); line-height:1.9; margin-bottom:var(--s3); }
+.learning-answer-text :deep(.knowledge-prose) { font-size:var(--fs-sm); line-height:1.9; }
+.learning-answer-text :deep(.knowledge-prose > p:last-child) { margin-bottom:0; }
 .learning-table { width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
 .learning-table th,.learning-table td { text-align:left; vertical-align:top; padding:var(--s3); border-bottom:1px solid var(--rule); }
 .learning-table thead th { font-weight:500; color:var(--muted); font-size:var(--fs-xs); }

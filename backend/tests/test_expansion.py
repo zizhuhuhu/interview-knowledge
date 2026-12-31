@@ -275,3 +275,67 @@ def test_contrasts_signature_is_symmetric():
         "B", "A", "CONTRASTS_WITH"
     )
     assert signature("A", "B", "USES") != signature("B", "A", "USES")
+
+
+def test_expansion_accepts_incoming_relations_to_seed_to_preserve_direction():
+    math_concepts = [
+        {
+            "name": "连续",
+            "semanticKey": "math:continuity",
+            "summary": "函数极限等于函数值",
+            "importance": 0.95,
+            "evidence": [{"segmentIndex": 1, "locator": "第 1 行", "quote": "连续"}],
+        },
+        {
+            "name": "介值定理",
+            "semanticKey": "math:intermediate-value-theorem",
+            "summary": "闭区间连续函数取遍中间值",
+            "importance": 0.6,
+            "evidence": [{"segmentIndex": 2, "locator": "第 2 行", "quote": "介值定理"}],
+        },
+        {
+            "name": "零点定理",
+            "semanticKey": "math:zero-point-theorem",
+            "summary": "介值定理的特例",
+            "importance": 0.5,
+            "evidence": [{"segmentIndex": 3, "locator": "第 3 行", "quote": "零点定理"}],
+        },
+    ]
+    replies = [
+        {
+            "relations": [
+                {
+                    "from": "介值定理",
+                    "to": "连续",
+                    "type": "REQUIRES",
+                    "explanation": "介值定理以闭区间连续为前提",
+                }
+            ]
+        },
+        {
+            "relations": [
+                {
+                    "from": "零点定理",
+                    "to": "介值定理",
+                    "type": "IS_A",
+                    "explanation": "零点定理是介值定理的推论",
+                }
+            ]
+        },
+    ]
+    result = expand(
+        Scripted(replies),
+        math_concepts,
+        depth=2,
+        seed_count=1,
+        seed_importance=0.9,
+        max_relations=10,
+        existing=[],
+        name="高等数学（上册）.md",
+        scope="高等数学",
+    )
+    assert [(r["from"], r["type"], r["to"]) for r in result.relations] == [
+        ("介值定理", "REQUIRES", "连续"),
+        ("零点定理", "IS_A", "介值定理"),
+    ]
+    assert [r["level"] for r in result.relations] == [1, 2]

@@ -22,3 +22,4 @@ frontend/dist/
 .secrets/
 outputs/
 backend/*.b64
+documents/advanced-math-note/
